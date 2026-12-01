@@ -52,4 +52,21 @@ public interface AuditLogRepository extends CrudRepository<AuditLog, Long>, Pagi
     // Internal lookups (e.g. tests, services): not exposed over REST
     @RestResource(exported = false)
     List<AuditLog> findByAction(String action);
+
+    @RestResource(exported = false)
+    List<AuditLog> findByEntityTypeAndEntityId(String entityType, Long entityId);
+
+    // Audit entries are immutable over REST: only AuditService writes them,
+    // so POST/PUT/PATCH/DELETE on /auditLogs answer 405 Method Not Allowed.
+    @Override
+    @RestResource(exported = false)
+    <S extends AuditLog> S save(S entity);
+
+    @Override
+    @RestResource(exported = false)
+    void deleteById(Long id);
+
+    @Override
+    @RestResource(exported = false)
+    void delete(AuditLog entity);
 }

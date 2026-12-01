@@ -5,7 +5,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.hibernate.validator.constraints.Length;
@@ -25,7 +24,7 @@ public class AuditLog extends UriEntity<Long> {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotNull
+    /** User who performed the action; null for anonymous or system events. */
     @ManyToOne
     @JsonIdentityReference(alwaysAsId = true)
     private User admin;
@@ -36,7 +35,7 @@ public class AuditLog extends UriEntity<Long> {
     @NotBlank
     private String entityType;
 
-    @NotNull
+    /** Affected entity id; null for security events not tied to an entity. */
     private Long entityId;
 
     @CreatedDate
