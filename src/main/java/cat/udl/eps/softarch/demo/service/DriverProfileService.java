@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.service;
 
+import cat.udl.eps.softarch.demo.audit.Audited;
 import cat.udl.eps.softarch.demo.domain.DriverProfile;
 import cat.udl.eps.softarch.demo.repository.DriverProfileRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
@@ -63,6 +64,7 @@ public class DriverProfileService {
      */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "APPROVE", entityType = "DriverProfile")
     public DriverProfile approveProfile(Long profileId) {
         DriverProfile profile = getProfileById(profileId);
         if (profile.getVerificationStatus() != DriverProfile.VerificationStatus.PENDING) {
@@ -78,6 +80,7 @@ public class DriverProfileService {
      */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "REJECT", entityType = "DriverProfile")
     public DriverProfile rejectProfile(Long profileId, String rejectionReason) {
         DriverProfile profile = getProfileById(profileId);
         if (profile.getVerificationStatus() != DriverProfile.VerificationStatus.PENDING) {
