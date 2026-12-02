@@ -146,3 +146,45 @@ Feature: Admin verification
     When I approve the vehicle with plate "1111AAA"
     Then The verification is denied
     And The vehicle with plate "1111AAA" has status "PENDING"
+
+  # Permissions
+
+  Scenario: A company staff member cannot approve a company
+    Given I am authenticated as a COMPANY_STAFF
+    When I approve the company with CIF "B10000001"
+    Then The verification is denied
+    And The company with CIF "B10000001" has status "PENDING"
+
+  Scenario: An unauthenticated user cannot approve a vehicle
+    Given I'm not logged in
+    When I approve the vehicle with plate "1111AAA"
+    Then The verification requires authentication
+    And The vehicle with plate "1111AAA" has status "PENDING"
+
+  # Audit log
+
+  Scenario: Approving a company is audited
+    Given There is a registered admin with email "admin@sample.app" and password "password"
+    And I am authenticated as an ADMIN
+    When I approve the company with CIF "B10000001"
+    Then The verification succeeds
+    And There is an audit entry "APPROVE" for the company with CIF "B10000001" by "admin@sample.app"
+
+  Scenario: Rejecting a driver profile is audited
+    Given There is a registered admin with email "admin@sample.app" and password "password"
+    And I am authenticated as an ADMIN
+    When I reject the driver profile for user "driver@sample.app" with reason "Blurry licence"
+    Then The verification succeeds
+    And There is an audit entry "REJECT" for the driver profile of user "driver@sample.app" by "admin@sample.app"
+
+  Scenario: A failed review is not audited as an approval
+    Given I am authenticated as an ADMIN
+    When I approve the vehicle with plate "2222BBB"
+    Then The verification fails with "non-approved company"
+    And There is no audit entry "APPROVE" for the vehicle with plate "2222BBB"
+
+  Scenario: A denied review is audited as a security event
+    Given I am authenticated as a COMPANY_STAFF
+    When I reject the vehicle with plate "1111AAA" with reason "Missing ITV"
+    Then The verification is denied
+    And There is an audit entry "ACCESS_DENIED" for entity type "Vehicle"

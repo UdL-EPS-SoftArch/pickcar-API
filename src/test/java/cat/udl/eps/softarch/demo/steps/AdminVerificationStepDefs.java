@@ -14,6 +14,7 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -149,6 +150,11 @@ public class AdminVerificationStepDefs {
     @Then("The verification is denied")
     public void theVerificationIsDenied() {
         assertInstanceOf(AccessDeniedException.class, error);
+    }
+
+    @Then("The verification requires authentication")
+    public void theVerificationRequiresAuthentication() {
+        assertInstanceOf(AuthenticationCredentialsNotFoundException.class, error);
     }
 
     @And("The driver profile for user {string} has rejection reason {string}")

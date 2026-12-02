@@ -127,6 +127,23 @@ public class AuditLogStepDefs {
             "Expected audit entry " + action + " for " + entityType + ", found " + entries);
     }
 
+    @Then("There is an audit entry {string} for the driver profile of user {string} by {string}")
+    public void thereIsAnAuditEntryForDriverProfile(String action, String driverEmail, String email) {
+        User user = userRepository.findByEmail(driverEmail).orElseThrow();
+        Long profileId = driverProfileRepository.findAllByUser(user).stream().findFirst().orElseThrow().getId();
+        List<AuditLog> entries = auditLogRepository.findByEntityTypeAndEntityId("DriverProfile", profileId);
+        assertTrue(entries.stream().anyMatch(e -> action.equals(e.getAction()) && byUser(e, email)),
+            "Expected audit entry " + action + " for driver profile of " + driverEmail + " by " + email + ", found " + entries);
+    }
+
+    @And("There is no audit entry {string} for the vehicle with plate {string}")
+    public void thereIsNoAuditEntryForVehicle(String action, String plate) {
+        Long vehicleId = vehicleRepository.findByPlate(plate).orElseThrow().getId();
+        List<AuditLog> entries = auditLogRepository.findByEntityTypeAndEntityId("Vehicle", vehicleId);
+        assertFalse(entries.stream().anyMatch(e -> action.equals(e.getAction())),
+            "No audit entry " + action + " expected for vehicle " + plate + ", found " + entries);
+    }
+
     @And("There is no audit entry for the driver profile of user {string}")
     public void thereIsNoAuditEntryForDriverProfile(String email) {
         User user = userRepository.findByEmail(email).orElseThrow();
