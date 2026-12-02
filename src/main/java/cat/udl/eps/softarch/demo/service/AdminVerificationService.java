@@ -1,0 +1,154 @@
+package cat.udl.eps.softarch.demo.service;
+
+import cat.udl.eps.softarch.demo.domain.Company;
+import cat.udl.eps.softarch.demo.domain.Document;
+import cat.udl.eps.softarch.demo.domain.DriverProfile;
+import cat.udl.eps.softarch.demo.domain.Vehicle;
+import cat.udl.eps.softarch.demo.repository.CompanyRepository;
+import cat.udl.eps.softarch.demo.repository.DocumentRepository;
+import cat.udl.eps.softarch.demo.repository.DriverProfileRepository;
+import cat.udl.eps.softarch.demo.repository.VehicleRepository;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Admin review of drivers, companies and vehicles: only PENDING items can be
+ * approved or rejected, and every rejection requires a reason.
+ * All methods are transactional and restricted to ADMIN users.
+ */
+@Service
+@RequiredArgsConstructor
+@PreAuthorize("hasRole('ADMIN')")
+public class AdminVerificationService {
+
+    private static final String DRIVER_PROFILE_ENTITY_TYPE = "DriverProfile";
+
+    private final DriverProfileRepository driverProfileRepository;
+    private final CompanyRepository companyRepository;
+    private final VehicleRepository vehicleRepository;
+    private final DocumentRepository documentRepository;
+
+    /**
+     * Approves a PENDING driver profile.
+     *
+     * @throws IllegalStateException if the profile is not PENDING or both licence sides are not uploaded
+     */
+    @Transactional
+    public DriverProfile approveDriver(Long driverId) {
+        DriverProfile profile = getDriver(driverId);
+        requirePending(profile.getVerificationStatus() == DriverProfile.VerificationStatus.PENDING, "driver profiles");
+        if (!isLicenceSideUploaded(profile, profile.getLicenceFrontDoc())
+                || !isLicenceSideUploaded(profile, profile.getLicenceBackDoc())) {
+            throw new IllegalStateException("Cannot approve a driver without both licence sides uploaded");
+        }
+        profile.setVerificationStatus(DriverProfile.VerificationStatus.APPROVED);
+        profile.setRejectionReason(null);
+        return driverProfileRepository.save(profile);
+    }
+
+    /** Rejects a PENDING driver profile with the given reason. */
+    @Transactional
+    public DriverProfile rejectDriver(Long driverId, String reason) {
+        DriverProfile profile = getDriver(driverId);
+        requirePending(profile.getVerificationStatus() == DriverProfile.VerificationStatus.PENDING, "driver profiles");
+        requireReason(reason);
+        profile.setVerificationStatus(DriverProfile.VerificationStatus.REJECTED);
+        profile.setRejectionReason(reason);
+        return driverProfileRepository.save(profile);
+    }
+
+    /** Approves a PENDING company. */
+    @Transactional
+    public Company approveCompany(Long companyId) {
+        Company company = getCompany(companyId);
+        requirePending(company.getStatus() == Company.Status.PENDING, "companies");
+        company.setStatus(Company.Status.APPROVED);
+        company.setRejectionReason(null);
+        return companyRepository.save(company);
+    }
+
+    /** Rejects a PENDING company with the given reason. */
+    @Transactional
+    public Company rejectCompany(Long companyId, String reason) {
+        Company company = getCompany(companyId);
+        requirePending(company.getStatus() == Company.Status.PENDING, "companies");
+        requireReason(reason);
+        company.setStatus(Company.Status.REJECTED);
+        company.setRejectionReason(reason);
+        return companyRepository.save(company);
+    }
+
+    /**
+     * Approves (activates) a PENDING vehicle.
+     *
+     * @throws IllegalStateException if the vehicle is not PENDING or its company is not APPROVED
+     */
+    @Transactional
+    public Vehicle approveVehicle(Long vehicleId) {
+        Vehicle vehicle = getVehicle(vehicleId);
+        requirePending(vehicle.getStatus() == Vehicle.Status.PENDING, "vehicles");
+        if (vehicle.getCompany() == null || vehicle.getCompany().getStatus() != Company.Status.APPROVED) {
+            throw new IllegalStateException("Cannot approve a vehicle from a non-approved company");
+        }
+        vehicle.setStatus(Vehicle.Status.ACTIVE);
+        return vehicleRepository.save(vehicle);
+    }
+
+    /**
+     * Rejects a PENDING vehicle. The reason is required but, as Vehicle has no
+     * rejection reason field, it is not persisted.
+     */
+    @Transactional
+    public Vehicle rejectVehicle(Long vehicleId, String reason) {
+        Vehicle vehicle = getVehicle(vehicleId);
+        requirePending(vehicle.getStatus() == Vehicle.Status.PENDING, "vehicles");
+        requireReason(reason);
+        vehicle.setStatus(Vehicle.Status.REJECTED);
+        return vehicleRepository.save(vehicle);
+    }
+
+    /** A licence side is uploaded when it references a Document linked to the profile. */
+    private boolean isLicenceSideUploaded(DriverProfile profile, String documentRef) {
+        Long documentId;
+        try {
+            documentId = Long.valueOf(documentRef);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        return documentRepository.findById(documentId)
+                .filter(d -> DRIVER_PROFILE_ENTITY_TYPE.equals(d.getEntityType()))
+                .filter(d -> profile.getId().equals(d.getEntityId()))
+                .filter(d -> d.getStatus() != Document.Status.REJECTED)
+                .isPresent();
+    }
+
+    private static void requirePending(boolean pending, String what) {
+        if (!pending) {
+            throw new IllegalStateException("Only PENDING " + what + " can be reviewed");
+        }
+    }
+
+    private static void requireReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Rejection reason is required");
+        }
+    }
+
+    private DriverProfile getDriver(Long driverId) {
+        return driverProfileRepository.findOneById(driverId)
+                .orElseThrow(() -> new EntityNotFoundException("DriverProfile not found with id: " + driverId));
+    }
+
+    private Company getCompany(Long companyId) {
+        return companyRepository.findById(companyId)
+                .orElseThrow(() -> new EntityNotFoundException("Company not found with id: " + companyId));
+    }
+
+    private Vehicle getVehicle(Long vehicleId) {
+        return vehicleRepository.findById(vehicleId)
+                .orElseThrow(() -> new EntityNotFoundException("Vehicle not found with id: " + vehicleId));
+    }
+}
