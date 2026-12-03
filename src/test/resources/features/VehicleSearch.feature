@@ -36,10 +36,41 @@ Feature: Vehicle search
       | maxDailyPriceCents | 5000 |
     Then The search returns the vehicles "1111AAA"
 
-  Scenario: Search by pickup point
+  Scenario: Search returns available vehicles in a location
+    When I search for available vehicles with:
+      | pickupPointId | 1 |
+    Then The response code is 200
+    And The search returns the vehicles "1111AAA"
+
+  Scenario: Vehicles from other locations are not shown
     When I search for available vehicles with:
       | pickupPointId | 2 |
     Then The search returns the vehicles "4444DDD"
+
+  Scenario: Search with no vehicles in the location
+    When I search for available vehicles with:
+      | pickupPointId | 99 |
+    Then The response code is 200
+    And The search returns no vehicles
+
+  Scenario Outline: A <vehicleStatus> vehicle of a <companyStatus> company is not shown
+    Given There is a company with CIF "B20000003" owned by "owner@sample.app" with status "<companyStatus>"
+    And There is a vehicle with plate "5555EEE" for company "B20000003" with status "<vehicleStatus>"
+    And The vehicle with plate "5555EEE" has category "SUV", transmission "MANUAL", daily price 5000 and pickup point 3
+    When I search for available vehicles with:
+      | pickupPointId | 3 |
+    Then The response code is 200
+    And The search returns no vehicles
+
+    Examples:
+      | vehicleStatus | companyStatus |
+      | PENDING       | APPROVED      |
+      | PAUSED        | APPROVED      |
+      | REJECTED      | APPROVED      |
+      | RETIRED       | APPROVED      |
+      | ACTIVE        | PENDING       |
+      | ACTIVE        | REJECTED      |
+      | ACTIVE        | SUSPENDED     |
 
   Scenario: Search with combined filters that match nothing
     When I search for available vehicles with:
