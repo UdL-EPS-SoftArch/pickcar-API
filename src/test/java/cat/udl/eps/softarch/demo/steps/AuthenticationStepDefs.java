@@ -37,11 +37,20 @@ public class AuthenticationStepDefs {
         authenticateAs(User.Role.DRIVER);
     }
 
+    @Given("I am authenticated as a COMPANY_STAFF")
+    public void iAmAuthenticatedAsACompanyStaff() {
+        authenticateAs(User.Role.COMPANY_STAFF);
+    }
+
     private void authenticateAs(User.Role role) {
         // Use a UserDetails principal (not a domain User) so the DriverProfile
         // @HandleBeforeCreate handler does not replace the profile's user with it.
         var principal = org.springframework.security.core.userdetails.User
-                .withUsername(role == User.Role.ADMIN ? "admin@sample.app" : "user@sample.app")
+                .withUsername(switch (role) {
+                    case ADMIN -> "admin@sample.app";
+                    case COMPANY_STAFF -> "owner@sample.app";
+                    default -> "user@sample.app";
+                })
                 .password("password")
                 .roles(role.name())
                 .build();

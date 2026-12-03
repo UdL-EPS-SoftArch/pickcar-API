@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.service;
 
+import cat.udl.eps.softarch.demo.audit.Audited;
 import cat.udl.eps.softarch.demo.domain.Company;
 import cat.udl.eps.softarch.demo.domain.Document;
 import cat.udl.eps.softarch.demo.domain.DriverProfile;
@@ -37,6 +38,7 @@ public class AdminVerificationService {
      * @throws IllegalStateException if the profile is not PENDING or both licence sides are not uploaded
      */
     @Transactional
+    @Audited(action = "APPROVE", entityType = "DriverProfile")
     public DriverProfile approveDriver(Long driverId) {
         DriverProfile profile = getDriver(driverId);
         requirePending(profile.getVerificationStatus() == DriverProfile.VerificationStatus.PENDING, "driver profiles");
@@ -51,6 +53,7 @@ public class AdminVerificationService {
 
     /** Rejects a PENDING driver profile with the given reason. */
     @Transactional
+    @Audited(action = "REJECT", entityType = "DriverProfile")
     public DriverProfile rejectDriver(Long driverId, String reason) {
         DriverProfile profile = getDriver(driverId);
         requirePending(profile.getVerificationStatus() == DriverProfile.VerificationStatus.PENDING, "driver profiles");
@@ -62,6 +65,7 @@ public class AdminVerificationService {
 
     /** Approves a PENDING company. */
     @Transactional
+    @Audited(action = "APPROVE", entityType = "Company")
     public Company approveCompany(Long companyId) {
         Company company = getCompany(companyId);
         requirePending(company.getStatus() == Company.Status.PENDING, "companies");
@@ -72,6 +76,7 @@ public class AdminVerificationService {
 
     /** Rejects a PENDING company with the given reason. */
     @Transactional
+    @Audited(action = "REJECT", entityType = "Company")
     public Company rejectCompany(Long companyId, String reason) {
         Company company = getCompany(companyId);
         requirePending(company.getStatus() == Company.Status.PENDING, "companies");
@@ -87,6 +92,7 @@ public class AdminVerificationService {
      * @throws IllegalStateException if the vehicle is not PENDING or its company is not APPROVED
      */
     @Transactional
+    @Audited(action = "APPROVE", entityType = "Vehicle")
     public Vehicle approveVehicle(Long vehicleId) {
         Vehicle vehicle = getVehicle(vehicleId);
         requirePending(vehicle.getStatus() == Vehicle.Status.PENDING, "vehicles");
@@ -102,6 +108,7 @@ public class AdminVerificationService {
      * rejection reason field, it is not persisted.
      */
     @Transactional
+    @Audited(action = "REJECT", entityType = "Vehicle")
     public Vehicle rejectVehicle(Long vehicleId, String reason) {
         Vehicle vehicle = getVehicle(vehicleId);
         requirePending(vehicle.getStatus() == Vehicle.Status.PENDING, "vehicles");
