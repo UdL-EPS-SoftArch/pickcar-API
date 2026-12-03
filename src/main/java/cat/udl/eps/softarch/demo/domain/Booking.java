@@ -1,18 +1,30 @@
 package cat.udl.eps.softarch.demo.domain;
 
 import com.fasterxml.jackson.annotation.JsonIdentityReference;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
+import org.springframework.format.annotation.DateTimeFormat;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Minimal Booking aggregate needed by the vehicle availability search (#48/#49/#51).
- * Field names follow #63, which will add pricing, payment and lifecycle fields.
+ * A driver's reservation of a vehicle for [pickupTime, returnTime).
+ * Amounts are stored in cents, like Vehicle#dailyPriceCents. Pricing, payment and
+ * lifecycle fields are server-controlled (read-only over JSON): they are filled by
+ * the BookingEventHandler (#68), PricingService (#71) and BookingService (#70).
  */
 @Entity
+@EntityListeners(AuditingEntityListener.class)
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class Booking extends UriEntity<Long> {
@@ -35,6 +47,9 @@ public class Booking extends UriEntity<Long> {
     @JsonIdentityReference(alwaysAsId = true)
     private Vehicle vehicle;
 
+    // Placeholder FK until the PickupPoint aggregate is implemented (same as Vehicle#pickupPointId)
+    private Long pickupPointId;
+
     @NotNull
     private Instant pickupTime;
 
@@ -44,4 +59,44 @@ public class Booking extends UriEntity<Long> {
     @NotNull
     @Enumerated(EnumType.STRING)
     private Status status = Status.PENDING_PAYMENT;
+
+    @PositiveOrZero
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Integer totalAmountCents;
+
+    @PositiveOrZero
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Integer depositAmountCents;
+
+    /** Tax rate applied at booking time as a fraction, e.g. 0.2100 for 21%. */
+    @DecimalMin("0.0")
+    @DecimalMax("1.0")
+    @Column(precision = 5, scale = 4)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private BigDecimal taxRate;
+
+    /** Copied from the vehicle at booking time so later vehicle changes do not affect it. */
+    @Enumerated(EnumType.STRING)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Vehicle.CancellationPolicy cancellationPolicy;
+
+    @Valid
+    @Embedded
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private PriceSnapshot priceSnapshot;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String paymentIntentId;
+
+    /** While PENDING_PAYMENT, the vehicle is held until this instant; then the booking expires. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Instant holdExpiresAt;
+
+    @CreatedDate
+    @DateTimeFormat
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Instant createdAt;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Instant confirmedAt;
 }
