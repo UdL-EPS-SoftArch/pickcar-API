@@ -49,9 +49,7 @@ Feature: Manage Booking
     Then The response code is 200
     And The extras list is empty
 
-  Scenario: Bookings cannot be created or deleted directly through the API yet
+  Scenario: Bookings cannot be deleted through the API
     Given I login as "driver@sample.app" with password "password"
-    When I try to create a booking of vehicle "5555EEE"
-    Then The response code is 405
     When I try to delete the booking of driver "driver@sample.app"
     Then The response code is 405

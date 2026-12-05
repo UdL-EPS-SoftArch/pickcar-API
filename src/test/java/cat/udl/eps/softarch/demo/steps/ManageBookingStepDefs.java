@@ -13,7 +13,6 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.When;
 import org.springframework.http.MediaType;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
@@ -23,7 +22,6 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
@@ -121,23 +119,6 @@ public class ManageBookingStepDefs {
     @And("The extras list is empty")
     public void theExtrasListIsEmpty() throws Throwable {
         stepDefs.result.andExpect(jsonPath("$._embedded.bookingExtras", empty()));
-    }
-
-    @When("I try to create a booking of vehicle {string}")
-    public void iTryToCreateABooking(String plate) throws Throwable {
-        String vehicleUri = vehicleRepository.findByPlate(plate).orElseThrow().getUri();
-        Instant pickup = Instant.now().plus(10, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
-        String body = "{\"vehicle\":\"" + vehicleUri + "\","
-                + "\"pickupTime\":\"" + pickup + "\","
-                + "\"returnTime\":\"" + pickup.plus(1, ChronoUnit.DAYS) + "\"}";
-        stepDefs.result = stepDefs.mockMvc.perform(
-                post("/bookings")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(body)
-                    .characterEncoding(StandardCharsets.UTF_8)
-                    .accept(MediaType.APPLICATION_JSON)
-                    .with(AuthenticationStepDefs.authenticate()))
-            .andDo(print());
     }
 
     @When("I try to delete the booking of driver {string}")

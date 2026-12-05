@@ -19,9 +19,9 @@ import java.util.Optional;
 
 /**
  * Bookings are visible only to the driver who made them, or to an ADMIN.
- * Writes are not exported yet: POST/PUT/PATCH/DELETE stay disabled until the
- * BookingEventHandler (#68) assigns the driver, snapshots prices and validates
- * status transitions. Bookings are cancelled, never deleted.
+ * POST/PUT/PATCH go through the BookingEventHandler, which assigns the driver,
+ * snapshots prices and validates status transitions. DELETE is not exported:
+ * bookings are cancelled, never deleted.
  */
 @RepositoryRestResource
 public interface BookingRepository extends CrudRepository<Booking, Long>, PagingAndSortingRepository<Booking, Long> {
@@ -57,11 +57,7 @@ public interface BookingRepository extends CrudRepository<Booking, Long>, Paging
     @Query("SELECT b FROM Booking b WHERE b.vehicle = :vehicle AND (" + OWNERSHIP_CLAUSE + ")")
     Page<Booking> findByVehicle(@Param("vehicle") Vehicle vehicle, Pageable pageable);
 
-    // Writes disabled over REST until #68 (see class comment); still usable from services and tests
-    @Override
-    @RestResource(exported = false)
-    <S extends Booking> S save(S booking);
-
+    // Bookings are cancelled, never deleted (see class comment)
     @Override
     @RestResource(exported = false)
     void deleteById(Long id);
