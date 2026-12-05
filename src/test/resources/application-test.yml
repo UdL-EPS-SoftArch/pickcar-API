@@ -10,3 +10,8 @@ logging:
             zaxxer:
                 hikari: warn
         root: warn
+
+# Scenarios run the booking expiry job explicitly; keep the scheduler out of their way
+pickcar:
+  booking:
+    expiry-check-ms: 3600000
