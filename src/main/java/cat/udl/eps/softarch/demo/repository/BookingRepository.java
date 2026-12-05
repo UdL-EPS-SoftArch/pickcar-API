@@ -87,4 +87,8 @@ public interface BookingRepository extends CrudRepository<Booking, Long>, Paging
 
     @RestResource(exported = false)
     Optional<Booking> findOneById(Long id);
+
+    /** Used by the expiry job (#70) to find unpaid bookings whose hold has passed. */
+    @RestResource(exported = false)
+    List<Booking> findAllByStatusAndHoldExpiresAtBefore(Booking.Status status, Instant instant);
 }

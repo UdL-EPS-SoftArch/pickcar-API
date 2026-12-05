@@ -30,7 +30,17 @@ import java.time.Instant;
 public class Booking extends UriEntity<Long> {
 
     public enum Status {
-        PENDING_PAYMENT, CONFIRMED, ACTIVE, COMPLETED, CANCELLED, EXPIRED
+        PENDING_PAYMENT, CONFIRMED, ACTIVE, COMPLETED, CANCELLED, EXPIRED;
+
+        /** Booking lifecycle from the README state diagram. */
+        public boolean canTransitionTo(Status to) {
+            return switch (this) {
+                case PENDING_PAYMENT -> to == CONFIRMED || to == EXPIRED || to == CANCELLED;
+                case CONFIRMED -> to == CANCELLED || to == ACTIVE;
+                case ACTIVE -> to == COMPLETED;
+                case COMPLETED, CANCELLED, EXPIRED -> false;
+            };
+        }
     }
 
     @Id
