@@ -106,6 +106,18 @@ Feature: Vehicle search
       | returnTime | 2026-12-14T10:00:00Z |
     Then The search returns the vehicles "1111AAA, 4444DDD"
 
+  Scenario Outline: Invalid search parameter <param> is rejected
+    When I search for available vehicles with:
+      | <param> | <value> |
+    Then The response code is 400
+
+    Examples:
+      | param              | value      |
+      | pickupTime         | not-a-date |
+      | returnTime         | 2026-13-45 |
+      | pickupPointId      | abc        |
+      | maxDailyPriceCents | cheap      |
+
   Scenario: Anonymous users cannot search
     Given I'm not logged in
     When I search for available vehicles
