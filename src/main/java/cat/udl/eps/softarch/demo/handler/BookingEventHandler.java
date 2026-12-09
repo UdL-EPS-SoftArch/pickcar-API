@@ -23,6 +23,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -93,7 +94,7 @@ public class BookingEventHandler {
 
         // Business rule: new bookings wait for payment, hold the vehicle meanwhile and
         // freeze their price. Extras are only added through BookingService#startBooking.
-        bookingService.applyPendingPaymentDefaults(booking, vehicle, 0);
+        bookingService.applyPendingPaymentDefaults(booking, vehicle, List.of());
     }
 
     @HandleBeforeSave

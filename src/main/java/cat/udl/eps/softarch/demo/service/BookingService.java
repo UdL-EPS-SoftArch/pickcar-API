@@ -22,8 +22,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -43,27 +41,25 @@ public class BookingService {
 
     private static final Logger logger = LoggerFactory.getLogger(BookingService.class);
 
-    private static final long SECONDS_PER_DAY = Duration.ofDays(1).getSeconds();
-
     private final BookingRepository bookingRepository;
     private final BookingExtraRepository bookingExtraRepository;
     private final VehicleRepository vehicleRepository;
     private final UserRepository userRepository;
+    private final PricingService pricingService;
     private final long holdMinutes;
-    private final BigDecimal taxRate;
 
     public BookingService(BookingRepository bookingRepository,
                           BookingExtraRepository bookingExtraRepository,
                           VehicleRepository vehicleRepository,
                           UserRepository userRepository,
-                          @Value("${pickcar.booking.hold-minutes:15}") long holdMinutes,
-                          @Value("${pickcar.booking.tax-rate:0.21}") BigDecimal taxRate) {
+                          PricingService pricingService,
+                          @Value("${pickcar.booking.hold-minutes:15}") long holdMinutes) {
         this.bookingRepository = bookingRepository;
         this.bookingExtraRepository = bookingExtraRepository;
         this.vehicleRepository = vehicleRepository;
         this.userRepository = userRepository;
+        this.pricingService = pricingService;
         this.holdMinutes = holdMinutes;
-        this.taxRate = taxRate.setScale(4, RoundingMode.HALF_UP);
     }
 
     /**
@@ -93,7 +89,7 @@ public class BookingService {
                 .orElseThrow(() -> new EntityNotFoundException("Driver not found with id: " + driverId));
         SearchParametersValidator.validatePeriod(pickupTime, returnTime);
         List<BookingExtra> selectedExtras = extras == null ? List.of() : extras;
-        validateExtras(selectedExtras);
+        PricingService.validateExtras(selectedExtras);
 
         Vehicle vehicle = vehicleRepository.findOneById(vehicleId)
                 .orElseThrow(() -> new EntityNotFoundException("Vehicle not found with id: " + vehicleId));
@@ -109,10 +105,7 @@ public class BookingService {
         booking.setVehicle(vehicle);
         booking.setPickupTime(pickupTime);
         booking.setReturnTime(returnTime);
-        int extrasCents = selectedExtras.stream()
-                .mapToInt(e -> Math.multiplyExact(e.getPriceCents(), e.getQuantity()))
-                .sum();
-        applyPendingPaymentDefaults(booking, vehicle, extrasCents);
+        applyPendingPaymentDefaults(booking, vehicle, selectedExtras);
         Booking saved = bookingRepository.save(booking);
 
         for (BookingExtra selected : selectedExtras) {
@@ -197,11 +190,12 @@ public class BookingService {
 
     /**
      * Sets the state of a new booking: PENDING_PAYMENT with a hold on the vehicle, and a
-     * price frozen from the vehicle's current rates. Every started day is charged and taxes
-     * apply to rental plus extras. Shared with BookingEventHandler (REST creation by ADMIN).
-     * To be replaced by PricingService#calculateBreakdown (#71).
+     * price frozen from the vehicle's current rates, as calculated by PricingService with the
+     * configured tax rate. Shared with BookingEventHandler (REST creation by ADMIN).
+     *
+     * @throws IllegalArgumentException if the price cannot be calculated (see PricingService)
      */
-    public void applyPendingPaymentDefaults(Booking booking, Vehicle vehicle, int extrasCents) {
+    public void applyPendingPaymentDefaults(Booking booking, Vehicle vehicle, List<BookingExtra> extras) {
         booking.setStatus(Status.PENDING_PAYMENT);
         booking.setHoldExpiresAt(Instant.now().plus(Duration.ofMinutes(holdMinutes)));
         booking.setConfirmedAt(null);
@@ -210,35 +204,19 @@ public class BookingService {
             booking.setPickupPointId(vehicle.getPickupPointId());
         }
 
-        long seconds = Duration.between(booking.getPickupTime(), booking.getReturnTime()).getSeconds();
-        long days = Math.max(1, (seconds + SECONDS_PER_DAY - 1) / SECONDS_PER_DAY);
-        int baseCents = Math.toIntExact(days * vehicle.getDailyPriceCents());
-        int taxesCents = BigDecimal.valueOf((long) baseCents + extrasCents)
-                .multiply(taxRate)
-                .setScale(0, RoundingMode.HALF_UP)
-                .intValueExact();
+        PriceBreakdown price = pricingService.calculateBreakdown(
+                vehicle, booking.getPickupTime(), booking.getReturnTime(), extras);
 
         PriceSnapshot snapshot = new PriceSnapshot();
-        snapshot.setDailyPriceCents(vehicle.getDailyPriceCents());
-        snapshot.setExtrasCents(extrasCents);
-        snapshot.setTaxesCents(taxesCents);
+        snapshot.setDailyPriceCents(price.dailyRateCents());
+        snapshot.setExtrasCents(price.extrasCents());
+        snapshot.setTaxesCents(price.taxesCents());
         booking.setPriceSnapshot(snapshot);
 
-        booking.setTaxRate(taxRate);
-        booking.setTotalAmountCents(baseCents + extrasCents + taxesCents);
-        booking.setDepositAmountCents(vehicle.getDepositCents());
+        booking.setTaxRate(price.taxRate());
+        booking.setTotalAmountCents(price.totalCents());
+        booking.setDepositAmountCents(price.depositCents());
         booking.setCancellationPolicy(vehicle.getCancellationPolicy());
-    }
-
-    private static void validateExtras(List<BookingExtra> extras) {
-        for (BookingExtra extra : extras) {
-            if (extra == null || extra.getName() == null || extra.getName().isBlank()
-                    || extra.getPriceCents() == null || extra.getPriceCents() < 0
-                    || extra.getQuantity() == null || extra.getQuantity() <= 0) {
-                throw new IllegalArgumentException(
-                        "Extras must have a name, a non-negative price and a positive quantity");
-            }
-        }
     }
 
     /** Another driver's booking is reported as not found, like the REST row filter does. */
