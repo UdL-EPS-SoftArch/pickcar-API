@@ -70,11 +70,16 @@ public class BookingServiceStepDefs {
     }
 
     private void startBooking(String plate, String email, int startInDays, Duration length, List<BookingExtra> extras) {
+        Instant pickup = Instant.now().plus(startInDays, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
+        startBookingBetween(plate, email, pickup, pickup.plus(length), extras);
+    }
+
+    /** Also used by BookingGuardsStepDefs, whose outcome is checked with this class's Then steps. */
+    void startBookingBetween(String plate, String email, Instant pickup, Instant returnTime,
+                             List<BookingExtra> extras) {
         Long vehicleId = vehicleRepository.findByPlate(plate).orElseThrow().getId();
         Long driverId = userRepository.findByEmail(email).orElseThrow().getId();
-        Instant pickup = Instant.now().plus(startInDays, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
-        run(() -> started = bookingService.startBooking(
-                driverId, vehicleId, pickup, pickup.plus(length), extras));
+        run(() -> started = bookingService.startBooking(driverId, vehicleId, pickup, returnTime, extras));
     }
 
     private static Duration daysAndHours(int days, int hours) {

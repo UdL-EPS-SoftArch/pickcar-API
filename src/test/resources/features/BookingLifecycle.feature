@@ -8,6 +8,7 @@ Feature: Booking lifecycle
     And There is a registered user with email "driver@sample.app" and password "password"
     And There is a registered user with email "other@sample.app" and password "password"
     And There is a registered admin with email "admin@sample.app" and password "password"
+    And There is a driver profile for user "driver@sample.app" with status "APPROVED"
     And There is a company with CIF "B30000001" owned by "owner@sample.app" with status "APPROVED"
     And There is a vehicle with plate "5555EEE" for company "B30000001" with status "ACTIVE"
     And There is a vehicle with plate "6666FFF" for company "B30000001" with status "PAUSED"

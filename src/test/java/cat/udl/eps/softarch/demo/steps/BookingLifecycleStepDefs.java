@@ -86,6 +86,11 @@ public class BookingLifecycleStepDefs {
         createBooking(plate, email, startInDays, forDays, ",\"status\":\"" + status + "\"");
     }
 
+    @When("I create a booking of vehicle {string} for driver {string} starting {int} days ago for {int} days")
+    public void iCreateABookingInThePast(String plate, String email, int daysAgo, int forDays) throws Throwable {
+        createBooking(plate, email, -daysAgo, forDays, "");
+    }
+
     @When("I create a booking of vehicle {string} without driver starting in {int} days for {int} days")
     public void iCreateABookingWithoutDriver(String plate, int startInDays, int forDays) throws Throwable {
         createBooking(plate, null, startInDays, forDays, "");

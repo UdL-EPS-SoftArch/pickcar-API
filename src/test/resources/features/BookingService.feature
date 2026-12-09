@@ -7,6 +7,8 @@ Feature: Booking service
     Given There is a registered user with email "owner@sample.app" and password "password"
     And There is a registered user with email "driver@sample.app" and password "password"
     And There is a registered user with email "other@sample.app" and password "password"
+    And There is a driver profile for user "driver@sample.app" with status "APPROVED"
+    And There is a driver profile for user "other@sample.app" with status "APPROVED"
     And There is a company with CIF "B70000001" owned by "owner@sample.app" with status "APPROVED"
     And There is a vehicle with plate "7070AAA" for company "B70000001" with status "ACTIVE"
     And There is a vehicle with plate "7070BBB" for company "B70000001" with status "PAUSED"
