@@ -66,4 +66,14 @@ public interface PaymentRepository extends CrudRepository<Payment, Long>, Paging
 
     @RestResource(exported = false)
     Optional<Payment> findByProviderTransactionId(String providerTransactionId);
+
+    @RestResource(exported = false)
+    Optional<Payment> findOneById(Long id);
+
+    /** Used by the PaymentService (#72) to detect duplicate payment submissions. */
+    @RestResource(exported = false)
+    Optional<Payment> findByIdempotencyKey(String idempotencyKey);
+
+    @RestResource(exported = false)
+    List<Payment> findAllByBookingAndTypeAndStatus(Booking booking, Payment.Type type, Payment.Status status);
 }
