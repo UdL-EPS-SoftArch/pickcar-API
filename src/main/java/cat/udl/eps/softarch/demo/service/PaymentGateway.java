@@ -1,9 +1,9 @@
 package cat.udl.eps.softarch.demo.service;
 
 /**
- * Port to the payment provider used by the PaymentService. The application ships a
- * simulated implementation (SimulatedPaymentGateway); the real provider (Stripe/Adyen)
- * is integrated in #84 as another implementation of this interface.
+ * Port to the payment provider used by the PaymentService. The implementation is chosen
+ * with {@code pickcar.payments.provider}: SimulatedPaymentGateway by default, or
+ * StripePaymentGateway ({@code stripe}) for real payments.
  */
 public interface PaymentGateway {
 

@@ -9,3 +9,11 @@ spring:
 app:
   mail:
     from: ${MAIL_FROM:no-reply@pickcar.app}
+
+# Payment provider: "simulated" (default, no real money) or "stripe" (needs STRIPE_SECRET_KEY)
+pickcar:
+  payments:
+    provider: ${PAYMENT_PROVIDER:simulated}
+    stripe:
+      secret-key: ${STRIPE_SECRET_KEY:}
+      currency: ${STRIPE_CURRENCY:eur}
