@@ -3,11 +3,13 @@ package cat.udl.eps.softarch.demo.service;
 import cat.udl.eps.softarch.demo.domain.Booking;
 import cat.udl.eps.softarch.demo.domain.Booking.Status;
 import cat.udl.eps.softarch.demo.domain.BookingExtra;
+import cat.udl.eps.softarch.demo.domain.DriverProfile;
 import cat.udl.eps.softarch.demo.domain.PriceSnapshot;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.domain.Vehicle;
 import cat.udl.eps.softarch.demo.repository.BookingExtraRepository;
 import cat.udl.eps.softarch.demo.repository.BookingRepository;
+import cat.udl.eps.softarch.demo.repository.DriverProfileRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import cat.udl.eps.softarch.demo.repository.VehicleRepository;
 import cat.udl.eps.softarch.demo.util.SearchParametersValidator;
@@ -45,6 +47,7 @@ public class BookingService {
     private final BookingExtraRepository bookingExtraRepository;
     private final VehicleRepository vehicleRepository;
     private final UserRepository userRepository;
+    private final DriverProfileRepository driverProfileRepository;
     private final PricingService pricingService;
     private final long holdMinutes;
 
@@ -52,12 +55,14 @@ public class BookingService {
                           BookingExtraRepository bookingExtraRepository,
                           VehicleRepository vehicleRepository,
                           UserRepository userRepository,
+                          DriverProfileRepository driverProfileRepository,
                           PricingService pricingService,
                           @Value("${pickcar.booking.hold-minutes:15}") long holdMinutes) {
         this.bookingRepository = bookingRepository;
         this.bookingExtraRepository = bookingExtraRepository;
         this.vehicleRepository = vehicleRepository;
         this.userRepository = userRepository;
+        this.driverProfileRepository = driverProfileRepository;
         this.pricingService = pricingService;
         this.holdMinutes = holdMinutes;
     }
@@ -68,7 +73,8 @@ public class BookingService {
      *
      * @throws AccessDeniedException    if a non-admin books for another driver
      * @throws IllegalArgumentException if the period or an extra is not valid
-     * @throws IllegalStateException    if the vehicle is not ACTIVE or not available for the period
+     * @throws IllegalStateException    if the driver cannot book (see {@link #checkCanBook(User)}),
+     *                                  or the vehicle is not ACTIVE or not available for the period
      * @throws EntityNotFoundException  if the driver or the vehicle does not exist
      */
     @Transactional
@@ -87,11 +93,14 @@ public class BookingService {
         // Visible to the driver themselves and to an ADMIN (UserRepository row filter)
         User driver = userRepository.findById(driverId)
                 .orElseThrow(() -> new EntityNotFoundException("Driver not found with id: " + driverId));
+        checkCanBook(driver);
         SearchParametersValidator.validatePeriod(pickupTime, returnTime);
         List<BookingExtra> selectedExtras = extras == null ? List.of() : extras;
         PricingService.validateExtras(selectedExtras);
 
-        Vehicle vehicle = vehicleRepository.findOneById(vehicleId)
+        // Locks the vehicle until this transaction ends: a concurrent booking of the same
+        // vehicle waits here and then sees this booking in the overlap check below.
+        Vehicle vehicle = vehicleRepository.findByIdForUpdate(vehicleId)
                 .orElseThrow(() -> new EntityNotFoundException("Vehicle not found with id: " + vehicleId));
         if (vehicle.getStatus() != Vehicle.Status.ACTIVE) {
             throw new IllegalStateException("Only ACTIVE vehicles can be booked");
@@ -186,6 +195,23 @@ public class BookingService {
             logger.info("Expired {} unpaid booking(s)", expired.size());
         }
         return expired.size();
+    }
+
+    /**
+     * Only users with the DRIVER role whose driver profile has been APPROVED can book.
+     * Shared with BookingEventHandler (REST creation by ADMIN on behalf of a driver).
+     *
+     * @throws IllegalStateException if the user is not a driver or is not verified
+     */
+    public void checkCanBook(User driver) {
+        if (driver.getRole() != User.Role.DRIVER) {
+            throw new IllegalStateException("Only drivers can book vehicles");
+        }
+        boolean verified = driverProfileRepository.findAllByUser(driver).stream()
+                .anyMatch(profile -> profile.getVerificationStatus() == DriverProfile.VerificationStatus.APPROVED);
+        if (!verified) {
+            throw new IllegalStateException("The driver must be verified before booking");
+        }
     }
 
     /**

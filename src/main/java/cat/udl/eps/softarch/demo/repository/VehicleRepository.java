@@ -5,6 +5,8 @@ import cat.udl.eps.softarch.demo.domain.Vehicle;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
@@ -88,6 +90,15 @@ public interface VehicleRepository extends CrudRepository<Vehicle, Long>, Paging
     /** Unfiltered lookup so BookingService (#70) can book a vehicle the driver does not own. */
     @RestResource(exported = false)
     Optional<Vehicle> findOneById(Long id);
+
+    /**
+     * Unfiltered lookup that locks the vehicle row until the transaction ends, so that
+     * concurrent bookings of the same vehicle check availability one after the other (#80).
+     */
+    @RestResource(exported = false)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT v FROM Vehicle v WHERE v.id = :id")
+    Optional<Vehicle> findByIdForUpdate(@Param("id") Long id);
 
     @RestResource(exported = false)
     List<Vehicle> findAllByCompany(Company company);

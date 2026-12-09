@@ -7,6 +7,8 @@ Feature: Booking payment flow
     Given There is a registered user with email "owner@sample.app" and password "password"
     And There is a registered user with email "driver@sample.app" and password "password"
     And There is a registered user with email "other@sample.app" and password "password"
+    And There is a driver profile for user "driver@sample.app" with status "APPROVED"
+    And There is a driver profile for user "other@sample.app" with status "APPROVED"
     And There is a company with CIF "B78000001" owned by "owner@sample.app" with status "APPROVED"
     And There is a vehicle with plate "7878AAA" for company "B78000001" with status "ACTIVE"
     And I act as the user "driver@sample.app"

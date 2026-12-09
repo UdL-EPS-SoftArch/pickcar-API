@@ -46,6 +46,16 @@ public class ManageDriverProfileStepDefs {
         driverProfileRepository.save(profile);
     }
 
+    @Given("There is a driver profile for user {string} with status {string}")
+    public void thereIsADriverProfileForUserWithStatus(String email, String status) {
+        DriverProfile profile = new DriverProfile();
+        profile.setUser(userRepository.findByEmail(email).orElseThrow());
+        profile.setLicenceFrontDoc("front-doc");
+        profile.setLicenceBackDoc("back-doc");
+        profile.setVerificationStatus(DriverProfile.VerificationStatus.valueOf(status));
+        driverProfileRepository.save(profile);
+    }
+
     @When("I create a new driver profile")
     public void iCreateANewDriverProfile() throws Throwable {
         DriverProfile profile = new DriverProfile();

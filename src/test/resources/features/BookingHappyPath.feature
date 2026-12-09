@@ -8,6 +8,8 @@ Feature: Booking happy path
     And There is a registered user with email "driver@sample.app" and password "password"
     And There is a registered user with email "other@sample.app" and password "password"
     And There is a registered admin with email "admin@sample.app" and password "password"
+    And There is a driver profile for user "driver@sample.app" with status "APPROVED"
+    And There is a driver profile for user "other@sample.app" with status "APPROVED"
     And There is a company with CIF "B75000001" owned by "owner@sample.app" with status "APPROVED"
     And There is a vehicle with plate "7575AAA" for company "B75000001" with status "ACTIVE"
 

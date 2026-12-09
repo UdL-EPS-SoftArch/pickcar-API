@@ -62,6 +62,17 @@ public class BookingEventHandler {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Booking must have an associated driver");
         }
+        User driver = entityManager.find(User.class, booking.getDriver().getId());
+        if (driver == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Booking must have an associated driver");
+        }
+        // Business rule (#80): only verified drivers can book, also when an ADMIN books for them.
+        try {
+            bookingService.checkCanBook(driver);
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
 
         if (booking.getVehicle() == null || booking.getVehicle().getId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -82,6 +93,10 @@ public class BookingEventHandler {
         if (pickup == null || ret == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "The pickup and return times are required");
+        }
+        if (pickup.isBefore(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Pickup time cannot be in the past");
         }
         if (!ret.isAfter(pickup)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
