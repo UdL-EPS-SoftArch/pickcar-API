@@ -85,6 +85,10 @@ public interface VehicleRepository extends CrudRepository<Vehicle, Long>, Paging
     @RestResource(exported = false)
     Optional<Vehicle> findByPlate(String plate);
 
+    /** Unfiltered lookup so BookingService (#70) can book a vehicle the driver does not own. */
+    @RestResource(exported = false)
+    Optional<Vehicle> findOneById(Long id);
+
     @RestResource(exported = false)
     List<Vehicle> findAllByCompany(Company company);
 }

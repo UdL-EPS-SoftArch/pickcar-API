@@ -2,10 +2,10 @@ package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.Booking;
 import cat.udl.eps.softarch.demo.domain.Booking.Status;
-import cat.udl.eps.softarch.demo.domain.PriceSnapshot;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.domain.Vehicle;
 import cat.udl.eps.softarch.demo.repository.BookingRepository;
+import cat.udl.eps.softarch.demo.service.BookingService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
 import jakarta.persistence.NoResultException;
@@ -13,7 +13,6 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
@@ -23,9 +22,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -40,21 +36,15 @@ public class BookingEventHandler {
 
     final Logger logger = LoggerFactory.getLogger(Booking.class);
 
-    private static final long SECONDS_PER_DAY = Duration.ofDays(1).getSeconds();
-
     @PersistenceContext
     private EntityManager entityManager;
 
     private final BookingRepository bookingRepository;
-    private final long holdMinutes;
-    private final BigDecimal taxRate;
+    private final BookingService bookingService;
 
-    public BookingEventHandler(BookingRepository bookingRepository,
-                               @Value("${pickcar.booking.hold-minutes:15}") long holdMinutes,
-                               @Value("${pickcar.booking.tax-rate:0.21}") BigDecimal taxRate) {
+    public BookingEventHandler(BookingRepository bookingRepository, BookingService bookingService) {
         this.bookingRepository = bookingRepository;
-        this.holdMinutes = holdMinutes;
-        this.taxRate = taxRate.setScale(4, RoundingMode.HALF_UP);
+        this.bookingService = bookingService;
     }
 
     @HandleBeforeCreate
@@ -101,44 +91,9 @@ public class BookingEventHandler {
                     "The vehicle is not available for the requested period");
         }
 
-        // Business rule: new bookings wait for payment and hold the vehicle meanwhile.
-        Instant now = Instant.now();
-        booking.setStatus(Status.PENDING_PAYMENT);
-        booking.setHoldExpiresAt(now.plus(Duration.ofMinutes(holdMinutes)));
-        booking.setConfirmedAt(null);
-        booking.setPaymentIntentId(null);
-        if (booking.getPickupPointId() == null) {
-            booking.setPickupPointId(vehicle.getPickupPointId());
-        }
-
-        snapshotPrice(booking, vehicle);
-    }
-
-    /**
-     * Freezes the price from the vehicle's current rates. Every started day is charged;
-     * extras are added later by the booking flow (#70), so they start at 0.
-     * To be replaced by PricingService#calculateBreakdown (#71).
-     */
-    private void snapshotPrice(Booking booking, Vehicle vehicle) {
-        long seconds = Duration.between(booking.getPickupTime(), booking.getReturnTime()).getSeconds();
-        long days = Math.max(1, (seconds + SECONDS_PER_DAY - 1) / SECONDS_PER_DAY);
-        int baseCents = Math.toIntExact(days * vehicle.getDailyPriceCents());
-        int extrasCents = 0;
-        int taxesCents = BigDecimal.valueOf((long) baseCents + extrasCents)
-                .multiply(taxRate)
-                .setScale(0, RoundingMode.HALF_UP)
-                .intValueExact();
-
-        PriceSnapshot snapshot = new PriceSnapshot();
-        snapshot.setDailyPriceCents(vehicle.getDailyPriceCents());
-        snapshot.setExtrasCents(extrasCents);
-        snapshot.setTaxesCents(taxesCents);
-        booking.setPriceSnapshot(snapshot);
-
-        booking.setTaxRate(taxRate);
-        booking.setTotalAmountCents(baseCents + extrasCents + taxesCents);
-        booking.setDepositAmountCents(vehicle.getDepositCents());
-        booking.setCancellationPolicy(vehicle.getCancellationPolicy());
+        // Business rule: new bookings wait for payment, hold the vehicle meanwhile and
+        // freeze their price. Extras are only added through BookingService#startBooking.
+        bookingService.applyPendingPaymentDefaults(booking, vehicle, 0);
     }
 
     @HandleBeforeSave
@@ -178,23 +133,13 @@ public class BookingEventHandler {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Only an ADMIN can change the status of a booking to " + newStatus);
         }
-        if (!isValidTransition(persistedStatus, newStatus)) {
+        if (!persistedStatus.canTransitionTo(newStatus)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Invalid status transition: " + persistedStatus + " -> " + newStatus);
         }
         if (newStatus == Status.CONFIRMED) {
             booking.setConfirmedAt(Instant.now());
         }
-    }
-
-    /** Booking lifecycle from the README state diagram. */
-    static boolean isValidTransition(Status from, Status to) {
-        return switch (from) {
-            case PENDING_PAYMENT -> to == Status.CONFIRMED || to == Status.EXPIRED || to == Status.CANCELLED;
-            case CONFIRMED -> to == Status.CANCELLED || to == Status.ACTIVE;
-            case ACTIVE -> to == Status.COMPLETED;
-            case COMPLETED, CANCELLED, EXPIRED -> false;
-        };
     }
 
     private static Long idOf(Object entity) {
