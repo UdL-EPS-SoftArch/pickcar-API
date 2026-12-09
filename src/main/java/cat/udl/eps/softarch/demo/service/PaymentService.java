@@ -14,6 +14,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -53,7 +54,8 @@ public class PaymentService {
      *
      * @param idempotencyKey optional key chosen by the client for this submission
      * @throws IllegalArgumentException if the amount is not positive or no payment method is given
-     * @throws IllegalStateException    if the key was used for another payment or the booking is not PENDING_PAYMENT
+     * @throws IllegalStateException    if the key was used for another payment, the booking is not PENDING_PAYMENT
+     *                                  or its payment hold has expired
      * @throws EntityNotFoundException  if the booking does not exist or is not the caller's
      */
     @Transactional
@@ -84,6 +86,7 @@ public class PaymentService {
         if (booking.getStatus() != Booking.Status.PENDING_PAYMENT) {
             throw new IllegalStateException("Only PENDING_PAYMENT bookings can be paid");
         }
+        checkHoldNotExpired(booking);
 
         PaymentGateway.Result result = paymentGateway.charge(amountCents, paymentMethodId, key);
         Payment payment = record(booking, Type.CHARGE, amountCents, result);
@@ -96,7 +99,7 @@ public class PaymentService {
      * A booking whose deposit is already held returns the existing hold.
      *
      * @throws IllegalArgumentException if the amount is not positive or no payment method is given
-     * @throws IllegalStateException    if the booking is not PENDING_PAYMENT or CONFIRMED
+     * @throws IllegalStateException    if the booking is not PENDING_PAYMENT or CONFIRMED, or its payment hold has expired
      * @throws EntityNotFoundException  if the booking does not exist or is not the caller's
      */
     @Transactional
@@ -114,6 +117,7 @@ public class PaymentService {
                 && booking.getStatus() != Booking.Status.CONFIRMED) {
             throw new IllegalStateException("Only PENDING_PAYMENT or CONFIRMED bookings can hold a deposit");
         }
+        checkHoldNotExpired(booking);
 
         PaymentGateway.Result result = paymentGateway.authorize(amountCents, paymentMethodId);
         return paymentRepository.save(record(booking, Type.DEPOSIT_HOLD, amountCents, result));
@@ -215,6 +219,17 @@ public class PaymentService {
     private Payment getDepositHold(Booking booking) {
         return findSucceeded(booking, Type.DEPOSIT_HOLD)
                 .orElseThrow(() -> new IllegalStateException("The booking has no authorized deposit hold"));
+    }
+
+    /**
+     * A PENDING_PAYMENT booking whose hold has passed can no longer be paid, even before
+     * BookingExpiryJob moves it to EXPIRED (same rule as BookingService#confirmBooking).
+     */
+    private static void checkHoldNotExpired(Booking booking) {
+        if (booking.getStatus() == Booking.Status.PENDING_PAYMENT && booking.getHoldExpiresAt() != null
+                && !booking.getHoldExpiresAt().isAfter(Instant.now())) {
+            throw new IllegalStateException("The payment hold of this booking has expired");
+        }
     }
 
     private static void validateAmount(int amountCents) {
