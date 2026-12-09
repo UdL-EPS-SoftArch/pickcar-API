@@ -69,12 +69,16 @@ public class BookingServiceStepDefs {
         }
     }
 
-    private void startBooking(String plate, String email, int startInDays, int forDays, List<BookingExtra> extras) {
+    private void startBooking(String plate, String email, int startInDays, Duration length, List<BookingExtra> extras) {
         Long vehicleId = vehicleRepository.findByPlate(plate).orElseThrow().getId();
         Long driverId = userRepository.findByEmail(email).orElseThrow().getId();
         Instant pickup = Instant.now().plus(startInDays, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
         run(() -> started = bookingService.startBooking(
-                driverId, vehicleId, pickup, pickup.plus(forDays, ChronoUnit.DAYS), extras));
+                driverId, vehicleId, pickup, pickup.plus(length), extras));
+    }
+
+    private static Duration daysAndHours(int days, int hours) {
+        return Duration.ofDays(days).plusHours(hours);
     }
 
     @Given("I act as the user {string}")
@@ -92,13 +96,27 @@ public class BookingServiceStepDefs {
 
     @When("I start a booking of vehicle {string} for driver {string} starting in {int} days for {int} days")
     public void iStartABooking(String plate, String email, int startInDays, int forDays) {
-        startBooking(plate, email, startInDays, forDays, List.of());
+        startBooking(plate, email, startInDays, daysAndHours(forDays, 0), List.of());
     }
 
     @When("I start a booking of vehicle {string} for driver {string} starting in {int} days for {int} days with extras:")
     public void iStartABookingWithExtras(String plate, String email, int startInDays, int forDays, DataTable table) {
-        List<BookingExtra> extras = table.asMaps().stream().map(BookingServiceStepDefs::toExtra).toList();
-        startBooking(plate, email, startInDays, forDays, extras);
+        startBooking(plate, email, startInDays, daysAndHours(forDays, 0), toExtras(table));
+    }
+
+    @When("I start a booking of vehicle {string} for driver {string} starting in {int} days for {int} days and {int} hours")
+    public void iStartABookingForDaysAndHours(String plate, String email, int startInDays, int forDays, int forHours) {
+        startBooking(plate, email, startInDays, daysAndHours(forDays, forHours), List.of());
+    }
+
+    @When("I start a booking of vehicle {string} for driver {string} starting in {int} days for {int} days and {int} hours with extras:")
+    public void iStartABookingForDaysAndHoursWithExtras(String plate, String email, int startInDays, int forDays,
+                                                        int forHours, DataTable table) {
+        startBooking(plate, email, startInDays, daysAndHours(forDays, forHours), toExtras(table));
+    }
+
+    private static List<BookingExtra> toExtras(DataTable table) {
+        return table.asMaps().stream().map(BookingServiceStepDefs::toExtra).toList();
     }
 
     private static BookingExtra toExtra(Map<String, String> row) {
