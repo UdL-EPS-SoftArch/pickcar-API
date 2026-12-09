@@ -15,7 +15,7 @@ import java.time.Instant;
 
 /**
  * A money movement for a booking at the payment provider: the rental charge, the
- * deposit hold and its release, or a refund. Amounts are stored in cents, like
+ * deposit hold and its capture or release, or a refund. Amounts are stored in cents, like
  * Booking#totalAmountCents. Payments are created and updated only by the
  * PaymentService (#72) and provider webhooks (#85), never directly over REST.
  */
@@ -26,7 +26,7 @@ import java.time.Instant;
 public class Payment extends UriEntity<Long> {
 
     public enum Type {
-        CHARGE, DEPOSIT_HOLD, REFUND, DEPOSIT_RELEASE
+        CHARGE, DEPOSIT_HOLD, REFUND, DEPOSIT_RELEASE, DEPOSIT_CAPTURE
     }
 
     public enum Status {
@@ -57,6 +57,10 @@ public class Payment extends UriEntity<Long> {
     /** Id of the charge, hold or refund at the payment provider (e.g. a Stripe PaymentIntent). */
     @Column(unique = true)
     private String providerTransactionId;
+
+    /** Key sent by the client with a charge so a duplicate submission is not charged twice. */
+    @Column(unique = true)
+    private String idempotencyKey;
 
     @CreatedDate
     @DateTimeFormat
