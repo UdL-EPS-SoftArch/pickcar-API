@@ -1,0 +1,85 @@
+package cat.udl.eps.softarch.demo.service;
+
+import cat.udl.eps.softarch.demo.domain.Booking;
+import cat.udl.eps.softarch.demo.domain.Company;
+import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.repository.BookingRepository;
+import cat.udl.eps.softarch.demo.repository.UserRepository;
+import jakarta.persistence.EntityNotFoundException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+
+/**
+ * Cancellation of a booking by the rental company: the owner of the company of the
+ * booked vehicle (or an ADMIN) cancels a CONFIRMED booking, giving a reason, and the
+ * driver always gets a full refund, whatever the cancellation policy.
+ * <p>
+ * Errors follow the other services: IllegalArgumentException for invalid input,
+ * IllegalStateException for business rules, EntityNotFoundException for missing bookings
+ * and AccessDeniedException for users who do not manage the vehicle's company.
+ */
+@Service
+public class CompanyCancellationService {
+
+    private final BookingRepository bookingRepository;
+    private final UserRepository userRepository;
+    private final BookingService bookingService;
+
+    public CompanyCancellationService(BookingRepository bookingRepository, UserRepository userRepository,
+                                      BookingService bookingService) {
+        this.bookingRepository = bookingRepository;
+        this.userRepository = userRepository;
+        this.bookingService = bookingService;
+    }
+
+    /**
+     * @param reason why the company cancels, required, at most 500 characters
+     * @throws IllegalArgumentException if the reason is missing or too long
+     * @throws IllegalStateException    if the booking is not CONFIRMED
+     * @throws AccessDeniedException    if the caller does not own the vehicle's company and is not ADMIN
+     * @throws EntityNotFoundException  if the booking does not exist
+     */
+    @Transactional
+    @PreAuthorize("isAuthenticated()")
+    public Booking cancelByCompany(Long bookingId, String reason) {
+        Booking booking = bookingRepository.findOneById(bookingId)
+                .orElseThrow(() -> new EntityNotFoundException("Booking not found with id: " + bookingId));
+        if (!isAdmin() && !ownsVehicleCompany(booking)) {
+            throw new AccessDeniedException("Only the company of the vehicle can cancel this booking");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A reason is required to cancel a booking as a company");
+        }
+        if (booking.getStatus() != Booking.Status.CONFIRMED) {
+            throw new IllegalStateException("A company can only cancel CONFIRMED bookings");
+        }
+
+        User cancelledBy = userRepository.findByEmail(currentUsername()).orElse(null);
+        bookingService.applyCancellation(booking, cancelledBy, reason,
+                BookingService.paidCents(booking), Instant.now());
+        return bookingRepository.save(booking);
+    }
+
+    private static boolean ownsVehicleCompany(Booking booking) {
+        Company company = booking.getVehicle().getCompany();
+        return company != null && company.getOwner() != null
+                && company.getOwner().getEmail().equals(currentUsername());
+    }
+
+    private static String currentUsername() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication == null ? null : authentication.getName();
+    }
+
+    private static boolean isAdmin() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    }
+}

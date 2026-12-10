@@ -60,7 +60,8 @@ public class BookingServiceStepDefs {
         return bookingRepository.findAllByDriver(driver).stream().findFirst().orElseThrow();
     }
 
-    private void run(Runnable action) {
+    /** Also used by CancellationServiceStepDefs, whose outcome is checked with this class's Then steps. */
+    void run(Runnable action) {
         error = null;
         try {
             action.run();

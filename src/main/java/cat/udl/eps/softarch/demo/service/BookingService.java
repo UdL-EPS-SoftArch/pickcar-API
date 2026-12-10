@@ -49,6 +49,7 @@ public class BookingService {
     private final UserRepository userRepository;
     private final DriverProfileRepository driverProfileRepository;
     private final PricingService pricingService;
+    private final RefundCalculator refundCalculator;
     private final long holdMinutes;
 
     public BookingService(BookingRepository bookingRepository,
@@ -57,6 +58,7 @@ public class BookingService {
                           UserRepository userRepository,
                           DriverProfileRepository driverProfileRepository,
                           PricingService pricingService,
+                          RefundCalculator refundCalculator,
                           @Value("${pickcar.booking.hold-minutes:15}") long holdMinutes) {
         this.bookingRepository = bookingRepository;
         this.bookingExtraRepository = bookingExtraRepository;
@@ -64,6 +66,7 @@ public class BookingService {
         this.userRepository = userRepository;
         this.driverProfileRepository = driverProfileRepository;
         this.pricingService = pricingService;
+        this.refundCalculator = refundCalculator;
         this.holdMinutes = holdMinutes;
     }
 
@@ -159,22 +162,77 @@ public class BookingService {
     }
 
     /**
-     * Cancels a PENDING_PAYMENT or CONFIRMED booking, which frees the vehicle.
-     * Refunds by cancellation policy are not handled here.
+     * Cancels a booking on behalf of the authenticated user, without a reason.
      *
-     * @throws IllegalStateException   if the booking cannot be cancelled from its current status
-     * @throws EntityNotFoundException if the booking does not exist or is not the caller's
+     * @see #cancelBooking(Long, User, String)
      */
     @Transactional
     @PreAuthorize("isAuthenticated()")
     public Booking cancelBooking(Long bookingId) {
+        User currentUser = userRepository.findByEmail(currentUsername()).orElse(null);
+        return cancelBooking(bookingId, currentUser, null);
+    }
+
+    /**
+     * Cancels a PENDING_PAYMENT or CONFIRMED booking of the driver (or any, for an ADMIN),
+     * which frees the vehicle. The refund follows the booking's cancellation policy and the
+     * hours left until pickup (see RefundCalculator); a PENDING_PAYMENT booking has not been
+     * paid, so its refund is 0. Who, when, why and the refund amount are stored in the
+     * booking. Companies cancel through CompanyCancellationService instead.
+     *
+     * @param cancelledBy user who cancels; a non-admin can only cancel as themselves
+     * @param reason      optional reason, at most 500 characters
+     * @throws IllegalArgumentException if the reason is too long
+     * @throws IllegalStateException    if the booking is not PENDING_PAYMENT or CONFIRMED
+     * @throws AccessDeniedException    if a non-admin cancels on behalf of another user
+     * @throws EntityNotFoundException  if the booking does not exist or is not the caller's
+     */
+    @Transactional
+    @PreAuthorize("isAuthenticated()")
+    public Booking cancelBooking(Long bookingId, User cancelledBy, String reason) {
         Booking booking = getOwnBooking(bookingId);
-        if (!booking.getStatus().canTransitionTo(Status.CANCELLED)) {
+        if (!isAdmin() && (cancelledBy == null || !cancelledBy.getEmail().equals(currentUsername()))) {
+            throw new AccessDeniedException("A driver can only cancel as themselves");
+        }
+        Status status = booking.getStatus();
+        if (status != Status.PENDING_PAYMENT && status != Status.CONFIRMED) {
             throw new IllegalStateException(
-                    "Invalid status transition: " + booking.getStatus() + " -> " + Status.CANCELLED);
+                    "Invalid status transition: " + status + " -> " + Status.CANCELLED);
+        }
+
+        Instant now = Instant.now();
+        int refundCents = 0;
+        if (status == Status.CONFIRMED) {
+            long hoursUntilPickup = Duration.between(now, booking.getPickupTime()).toHours();
+            Vehicle.CancellationPolicy policy = booking.getCancellationPolicy() != null
+                    ? booking.getCancellationPolicy() : booking.getVehicle().getCancellationPolicy();
+            refundCents = refundCalculator.calculateRefund(policy, paidCents(booking), hoursUntilPickup);
+        }
+        applyCancellation(booking, cancelledBy, reason, refundCents, now);
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Moves a booking to CANCELLED and records who cancelled it, when, why and the refund.
+     * Callers check who may cancel and from which status. Shared with CompanyCancellationService.
+     *
+     * @throws IllegalArgumentException if the reason is longer than 500 characters
+     */
+    public void applyCancellation(Booking booking, User cancelledBy, String reason, int refundCents, Instant at) {
+        String trimmedReason = reason == null || reason.isBlank() ? null : reason.trim();
+        if (trimmedReason != null && trimmedReason.length() > 500) {
+            throw new IllegalArgumentException("The cancellation reason must be at most 500 characters");
         }
         booking.setStatus(Status.CANCELLED);
-        return bookingRepository.save(booking);
+        booking.setCancelledAt(at);
+        booking.setCancelledBy(cancelledBy);
+        booking.setCancellationReason(trimmedReason);
+        booking.setRefundAmountCents(refundCents);
+    }
+
+    /** What the driver paid for a confirmed booking: its frozen total. */
+    public static int paidCents(Booking booking) {
+        return booking.getTotalAmountCents() == null ? 0 : booking.getTotalAmountCents();
     }
 
     /**
