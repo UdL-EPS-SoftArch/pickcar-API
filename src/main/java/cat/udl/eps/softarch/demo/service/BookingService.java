@@ -50,6 +50,7 @@ public class BookingService {
     private final DriverProfileRepository driverProfileRepository;
     private final PricingService pricingService;
     private final RefundCalculator refundCalculator;
+    private final PaymentService paymentService;
     private final long holdMinutes;
 
     public BookingService(BookingRepository bookingRepository,
@@ -59,6 +60,7 @@ public class BookingService {
                           DriverProfileRepository driverProfileRepository,
                           PricingService pricingService,
                           RefundCalculator refundCalculator,
+                          PaymentService paymentService,
                           @Value("${pickcar.booking.hold-minutes:15}") long holdMinutes) {
         this.bookingRepository = bookingRepository;
         this.bookingExtraRepository = bookingExtraRepository;
@@ -67,6 +69,7 @@ public class BookingService {
         this.driverProfileRepository = driverProfileRepository;
         this.pricingService = pricingService;
         this.refundCalculator = refundCalculator;
+        this.paymentService = paymentService;
         this.holdMinutes = holdMinutes;
     }
 
@@ -178,7 +181,8 @@ public class BookingService {
      * which frees the vehicle. The refund follows the booking's cancellation policy and the
      * hours left until pickup (see RefundCalculator); a PENDING_PAYMENT booking has not been
      * paid, so its refund is 0. Who, when, why and the refund amount are stored in the
-     * booking. Companies cancel through CompanyCancellationService instead.
+     * booking, and the refund and deposit release are settled with PaymentService#settleCancellation.
+     * Companies cancel through CompanyCancellationService instead.
      *
      * @param cancelledBy user who cancels; a non-admin can only cancel as themselves
      * @param reason      optional reason, at most 500 characters
@@ -201,15 +205,28 @@ public class BookingService {
         }
 
         Instant now = Instant.now();
-        int refundCents = 0;
-        if (status == Status.CONFIRMED) {
-            long hoursUntilPickup = Duration.between(now, booking.getPickupTime()).toHours();
-            Vehicle.CancellationPolicy policy = booking.getCancellationPolicy() != null
-                    ? booking.getCancellationPolicy() : booking.getVehicle().getCancellationPolicy();
-            refundCents = refundCalculator.calculateRefund(policy, paidCents(booking), hoursUntilPickup);
+        applyCancellation(booking, cancelledBy, reason, policyRefundCents(booking, status, now), now);
+        Booking saved = bookingRepository.save(booking);
+        paymentService.settleCancellation(saved);
+        return saved;
+    }
+
+    /**
+     * Refund of a driver (or ADMIN) cancellation at the given instant: by the booking's
+     * cancellation policy and the hours left until pickup for a CONFIRMED booking (see
+     * RefundCalculator), and 0 for a PENDING_PAYMENT one, which has not been paid.
+     * Shared with CancellationEventHandler (cancellation through the API).
+     *
+     * @param status the status the booking is cancelled from
+     */
+    public int policyRefundCents(Booking booking, Status status, Instant at) {
+        if (status != Status.CONFIRMED) {
+            return 0;
         }
-        applyCancellation(booking, cancelledBy, reason, refundCents, now);
-        return bookingRepository.save(booking);
+        long hoursUntilPickup = Duration.between(at, booking.getPickupTime()).toHours();
+        Vehicle.CancellationPolicy policy = booking.getCancellationPolicy() != null
+                ? booking.getCancellationPolicy() : booking.getVehicle().getCancellationPolicy();
+        return refundCalculator.calculateRefund(policy, paidCents(booking), hoursUntilPickup);
     }
 
     /**

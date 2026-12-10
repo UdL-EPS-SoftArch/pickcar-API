@@ -15,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -199,6 +201,48 @@ public class PaymentService {
 
         PaymentGateway.Result result = paymentGateway.refund(charge.getProviderTransactionId(), amountCents);
         return paymentRepository.save(record(booking, Type.REFUND, amountCents, result));
+    }
+
+    /**
+     * Settles the money of a CANCELLED booking (#90): refunds its {@code refundAmountCents}
+     * against its successful charge and releases its deposit hold. Internal operation: the
+     * callers (BookingService, CompanyCancellationService and CancellationEventHandler) have
+     * already checked who may cancel, so it does not check the caller's ownership.
+     * <p>
+     * It is idempotent, so settling again (e.g. after a provider error) only moves what is
+     * missing: refunds already made count towards the refund, and the refunds never exceed
+     * the charge. A booking that was never charged gets no REFUND payment, and a deposit that
+     * was never held, or was already captured or released, is not released.
+     *
+     * @return the payments created, SUCCEEDED or FAILED; empty if nothing had to be settled
+     * @throws IllegalStateException if the booking is not CANCELLED
+     */
+    @Transactional
+    public List<Payment> settleCancellation(Booking booking) {
+        if (booking.getStatus() != Booking.Status.CANCELLED) {
+            throw new IllegalStateException("Only CANCELLED bookings can be settled");
+        }
+        List<Payment> created = new ArrayList<>();
+
+        int refundCents = booking.getRefundAmountCents() == null ? 0 : booking.getRefundAmountCents();
+        Optional<Payment> charge = findSucceeded(booking, Type.CHARGE);
+        if (refundCents > 0 && charge.isPresent()) {
+            int refunded = paymentRepository.findAllByBookingAndTypeAndStatus(booking, Type.REFUND, Status.SUCCEEDED)
+                    .stream().mapToInt(Payment::getAmountCents).sum();
+            int amountCents = Math.min(refundCents, charge.get().getAmountCents()) - refunded;
+            if (amountCents > 0) {
+                PaymentGateway.Result result = paymentGateway.refund(charge.get().getProviderTransactionId(), amountCents);
+                created.add(paymentRepository.save(record(booking, Type.REFUND, amountCents, result)));
+            }
+        }
+
+        Optional<Payment> hold = findSucceeded(booking, Type.DEPOSIT_HOLD);
+        if (hold.isPresent() && findSucceeded(booking, Type.DEPOSIT_RELEASE).isEmpty()
+                && findSucceeded(booking, Type.DEPOSIT_CAPTURE).isEmpty()) {
+            PaymentGateway.Result result = paymentGateway.release(hold.get().getProviderTransactionId());
+            created.add(paymentRepository.save(record(booking, Type.DEPOSIT_RELEASE, hold.get().getAmountCents(), result)));
+        }
+        return created;
     }
 
     private static Payment record(Booking booking, Type type, int amountCents, PaymentGateway.Result result) {

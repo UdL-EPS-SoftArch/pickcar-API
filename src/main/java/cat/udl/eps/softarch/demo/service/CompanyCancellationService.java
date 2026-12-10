@@ -18,7 +18,8 @@ import java.time.Instant;
 /**
  * Cancellation of a booking by the rental company: the owner of the company of the
  * booked vehicle (or an ADMIN) cancels a CONFIRMED booking, giving a reason, and the
- * driver always gets a full refund, whatever the cancellation policy.
+ * driver always gets a full refund, whatever the cancellation policy. The refund and the
+ * deposit release are settled with PaymentService#settleCancellation.
  * <p>
  * Errors follow the other services: IllegalArgumentException for invalid input,
  * IllegalStateException for business rules, EntityNotFoundException for missing bookings
@@ -30,12 +31,14 @@ public class CompanyCancellationService {
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
     private final BookingService bookingService;
+    private final PaymentService paymentService;
 
     public CompanyCancellationService(BookingRepository bookingRepository, UserRepository userRepository,
-                                      BookingService bookingService) {
+                                      BookingService bookingService, PaymentService paymentService) {
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
         this.bookingService = bookingService;
+        this.paymentService = paymentService;
     }
 
     /**
@@ -63,7 +66,9 @@ public class CompanyCancellationService {
         User cancelledBy = userRepository.findByEmail(currentUsername()).orElse(null);
         bookingService.applyCancellation(booking, cancelledBy, reason,
                 BookingService.paidCents(booking), Instant.now());
-        return bookingRepository.save(booking);
+        Booking saved = bookingRepository.save(booking);
+        paymentService.settleCancellation(saved);
+        return saved;
     }
 
     private static boolean ownsVehicleCompany(Booking booking) {
