@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.hibernate.validator.constraints.Length;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -109,4 +110,21 @@ public class Booking extends UriEntity<Long> {
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Instant confirmedAt;
+
+    /** Cancellation data, filled by BookingService and CompanyCancellationService (#86). */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Instant cancelledAt;
+
+    @ManyToOne
+    @JsonIdentityReference(alwaysAsId = true)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private User cancelledBy;
+
+    @Length(max = 500)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String cancellationReason;
+
+    @PositiveOrZero
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Integer refundAmountCents;
 }
