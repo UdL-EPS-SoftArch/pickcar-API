@@ -37,6 +37,8 @@ public class WebSecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/documents").authenticated()
                 .requestMatchers(HttpMethod.POST, "/documents").authenticated()
                 .requestMatchers("/auditLogs", "/auditLogs/**").hasRole("ADMIN")
+                // Payment provider webhooks: no login, authenticated by the provider's signature
+                .requestMatchers(HttpMethod.POST, "/webhooks/stripe").permitAll()
                 .requestMatchers(HttpMethod.GET, "/*/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/*/*").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/*/*").authenticated()
