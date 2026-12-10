@@ -15,3 +15,7 @@ logging:
 pickcar:
   booking:
     expiry-check-ms: 3600000
+  # Secret the webhook scenarios sign their Stripe events with
+  payments:
+    stripe:
+      webhook-secret: whsec_test_pickcar
