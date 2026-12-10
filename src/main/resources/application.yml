@@ -17,3 +17,5 @@ pickcar:
     stripe:
       secret-key: ${STRIPE_SECRET_KEY:}
       currency: ${STRIPE_CURRENCY:eur}
+      # Signing secret of the webhook endpoint POST /webhooks/stripe (whsec_...); without it webhooks are rejected
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
