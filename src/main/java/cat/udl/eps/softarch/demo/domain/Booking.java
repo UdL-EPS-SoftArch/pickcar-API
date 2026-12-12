@@ -25,7 +25,7 @@ import java.time.Instant;
  * the BookingEventHandler (#68), PricingService (#71) and BookingService (#70).
  */
 @Entity
-@EntityListeners(AuditingEntityListener.class)
+@EntityListeners({AuditingEntityListener.class, RefundPreviewListener.class})
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class Booking extends UriEntity<Long> {
@@ -127,4 +127,14 @@ public class Booking extends UriEntity<Long> {
     @PositiveOrZero
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Integer refundAmountCents;
+
+    /**
+     * Refund the driver would get if they cancelled now, so they can decide before
+     * confirming the cancellation (#91); null when the booking can no longer be cancelled.
+     * Not stored: filled by RefundPreviewListener whenever the booking is loaded or saved.
+     */
+    @Transient
+    @EqualsAndHashCode.Exclude
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Integer refundPreviewCents;
 }
