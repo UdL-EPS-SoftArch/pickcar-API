@@ -19,7 +19,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Cancellation of a booking through the API (PATCH /bookings/{id} with status CANCELLED).
@@ -29,13 +31,17 @@ import java.util.List;
  * Before save it records who cancelled, when, and the refund by the cancellation policy
  * (BookingService#policyRefundCents). After save it refunds the charge and releases the
  * deposit hold (PaymentService#settleCancellation), which is idempotent, so saving a
- * cancelled booking again only settles what is missing.
+ * cancelled booking again only settles what is missing. A new cancellation is also audited
+ * and emailed to the driver (BookingService#recordCancellation, #94), once.
  */
 @Component
 @RepositoryEventHandler
 public class CancellationEventHandler {
 
     final Logger logger = LoggerFactory.getLogger(Booking.class);
+
+    /** Bookings cancelled by the save in progress on this thread, to record after save. */
+    private static final ThreadLocal<Set<Long>> NEW_CANCELLATIONS = ThreadLocal.withInitial(HashSet::new);
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -69,16 +75,24 @@ public class CancellationEventHandler {
                 booking.getId(), currentUsername(), refundCents);
         // The reason is read-only over JSON, so a cancellation through the API has none.
         bookingService.applyCancellation(booking, cancelledBy, null, refundCents, now);
+        NEW_CANCELLATIONS.get().add(booking.getId());
     }
 
     @HandleAfterSave
     public void handleBookingPostSave(Booking booking) {
+        boolean newCancellation = NEW_CANCELLATIONS.get().remove(booking.getId());
+        if (NEW_CANCELLATIONS.get().isEmpty()) {
+            NEW_CANCELLATIONS.remove();
+        }
         if (booking.getStatus() != Status.CANCELLED) {
             return;
         }
         List<?> payments = paymentService.settleCancellation(booking);
         if (!payments.isEmpty()) {
             logger.info("Settled cancellation of booking {} with {} payment(s)", booking.getId(), payments.size());
+        }
+        if (newCancellation) {
+            bookingService.recordCancellation(booking);
         }
     }
 
