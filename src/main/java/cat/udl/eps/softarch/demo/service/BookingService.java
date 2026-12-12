@@ -51,6 +51,8 @@ public class BookingService {
     private final PricingService pricingService;
     private final RefundCalculator refundCalculator;
     private final PaymentService paymentService;
+    private final AuditService auditService;
+    private final CancellationEmailService cancellationEmailService;
     private final long holdMinutes;
 
     public BookingService(BookingRepository bookingRepository,
@@ -61,6 +63,8 @@ public class BookingService {
                           PricingService pricingService,
                           RefundCalculator refundCalculator,
                           PaymentService paymentService,
+                          AuditService auditService,
+                          CancellationEmailService cancellationEmailService,
                           @Value("${pickcar.booking.hold-minutes:15}") long holdMinutes) {
         this.bookingRepository = bookingRepository;
         this.bookingExtraRepository = bookingExtraRepository;
@@ -70,6 +74,8 @@ public class BookingService {
         this.pricingService = pricingService;
         this.refundCalculator = refundCalculator;
         this.paymentService = paymentService;
+        this.auditService = auditService;
+        this.cancellationEmailService = cancellationEmailService;
         this.holdMinutes = holdMinutes;
     }
 
@@ -208,7 +214,40 @@ public class BookingService {
         applyCancellation(booking, cancelledBy, reason, policyRefundCents(booking, status, now), now);
         Booking saved = bookingRepository.save(booking);
         paymentService.settleCancellation(saved);
+        recordCancellation(saved);
         return saved;
+    }
+
+    /**
+     * Records a cancellation once the booking is saved as CANCELLED (#94): a CANCEL entry in
+     * the audit log with who cancelled, the refund and the reason, and an email telling the
+     * driver. Shared by every way to cancel: BookingService#cancelBooking,
+     * CompanyCancellationService and CancellationEventHandler (through the API).
+     */
+    public void recordCancellation(Booking booking) {
+        int refundCents = booking.getRefundAmountCents() == null ? 0 : booking.getRefundAmountCents();
+        String cancelledBy = booking.getCancelledBy() == null ? null : booking.getCancelledBy().getEmail();
+        auditService.log("CANCEL", "Booking", booking.getId(),
+                "by: " + cancelledBy + "; refund: " + refundCents + " cents"
+                        + (booking.getCancellationReason() == null ? "" : "; reason: " + booking.getCancellationReason()));
+        cancellationEmailService.sendCancellationEmail(booking.getDriver().getEmail(), booking.getId(),
+                booking.getVehicle().getPlate(), cancelledByForDriver(booking), refundCents,
+                booking.getCancellationReason());
+    }
+
+    /** Who cancelled, as the driver reads it in the cancellation email. */
+    private static String cancelledByForDriver(Booking booking) {
+        User cancelledBy = booking.getCancelledBy();
+        if (cancelledBy == null) {
+            return "PickCar";
+        }
+        if (cancelledBy.getId() != null && cancelledBy.getId().equals(booking.getDriver().getId())) {
+            return "you";
+        }
+        var company = booking.getVehicle().getCompany();
+        boolean companyOwner = company != null && company.getOwner() != null
+                && cancelledBy.getId() != null && cancelledBy.getId().equals(company.getOwner().getId());
+        return companyOwner ? "the rental company" : "PickCar";
     }
 
     /**

@@ -19,7 +19,8 @@ import java.time.Instant;
  * Cancellation of a booking by the rental company: the owner of the company of the
  * booked vehicle (or an ADMIN) cancels a CONFIRMED booking, giving a reason, and the
  * driver always gets a full refund, whatever the cancellation policy. The refund and the
- * deposit release are settled with PaymentService#settleCancellation.
+ * deposit release are settled with PaymentService#settleCancellation, and the cancellation
+ * is audited and emailed to the driver with BookingService#recordCancellation.
  * <p>
  * Errors follow the other services: IllegalArgumentException for invalid input,
  * IllegalStateException for business rules, EntityNotFoundException for missing bookings
@@ -68,6 +69,7 @@ public class CompanyCancellationService {
                 BookingService.paidCents(booking), Instant.now());
         Booking saved = bookingRepository.save(booking);
         paymentService.settleCancellation(saved);
+        bookingService.recordCancellation(saved);
         return saved;
     }
 
