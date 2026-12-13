@@ -1,0 +1,94 @@
+package cat.udl.eps.softarch.demo.repository;
+
+import cat.udl.eps.softarch.demo.domain.Booking;
+import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.domain.Vehicle;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.CrudRepository;
+import org.springframework.data.repository.PagingAndSortingRepository;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.rest.core.annotation.RepositoryRestResource;
+import org.springframework.data.rest.core.annotation.RestResource;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Bookings are visible only to the driver who made them, or to an ADMIN.
+ * POST/PUT/PATCH go through the BookingEventHandler, which assigns the driver,
+ * snapshots prices and validates status transitions. DELETE is not exported:
+ * bookings are cancelled, never deleted.
+ */
+@RepositoryRestResource
+public interface BookingRepository extends CrudRepository<Booking, Long>, PagingAndSortingRepository<Booking, Long> {
+
+    String OWNERSHIP_CLAUSE =
+        "b.driver.email = ?#{authentication.name} " +
+        "OR ?#{hasRole('ADMIN')} = true";
+
+    @Override
+    @Query("SELECT b FROM Booking b WHERE " + OWNERSHIP_CLAUSE)
+    Page<Booking> findAll(Pageable pageable);
+
+    @Override
+    @RestResource(exported = false)
+    @Query("SELECT b FROM Booking b WHERE " + OWNERSHIP_CLAUSE)
+    List<Booking> findAll(Sort sort);
+
+    @Override
+    @RestResource(exported = false)
+    @Query("SELECT b FROM Booking b WHERE " + OWNERSHIP_CLAUSE)
+    List<Booking> findAll();
+
+    @Override
+    @Query("SELECT b FROM Booking b WHERE b.id = :id AND (" + OWNERSHIP_CLAUSE + ")")
+    Optional<Booking> findById(@Param("id") Long id);
+
+    @Query("SELECT b FROM Booking b WHERE b.driver = :driver AND (" + OWNERSHIP_CLAUSE + ")")
+    Page<Booking> findByDriver(@Param("driver") User driver, Pageable pageable);
+
+    @Query("SELECT b FROM Booking b WHERE b.status = :status AND (" + OWNERSHIP_CLAUSE + ")")
+    Page<Booking> findByStatus(@Param("status") Booking.Status status, Pageable pageable);
+
+    @Query("SELECT b FROM Booking b WHERE b.vehicle = :vehicle AND (" + OWNERSHIP_CLAUSE + ")")
+    Page<Booking> findByVehicle(@Param("vehicle") Vehicle vehicle, Pageable pageable);
+
+    // Bookings are cancelled, never deleted (see class comment)
+    @Override
+    @RestResource(exported = false)
+    void deleteById(Long id);
+
+    @Override
+    @RestResource(exported = false)
+    void delete(Booking booking);
+
+    /**
+     * True if the vehicle has a PENDING_PAYMENT, CONFIRMED or ACTIVE booking overlapping
+     * [pickupTime, returnTime). Same half-open rule as VehicleRepository#findAvailable:
+     * a booking ending exactly when the new pickup starts does not overlap.
+     */
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.vehicle.id = :vehicleId "
+            + "AND b.status IN (cat.udl.eps.softarch.demo.domain.Booking.Status.PENDING_PAYMENT, "
+            + "  cat.udl.eps.softarch.demo.domain.Booking.Status.CONFIRMED, "
+            + "  cat.udl.eps.softarch.demo.domain.Booking.Status.ACTIVE) "
+            + "AND b.pickupTime < :returnTime AND b.returnTime > :pickupTime")
+    boolean existsOverlapping(@Param("vehicleId") Long vehicleId,
+                              @Param("pickupTime") Instant pickupTime,
+                              @Param("returnTime") Instant returnTime);
+
+    // Internal lookups for services/tests (no authentication context): not exposed over REST
+    @RestResource(exported = false)
+    List<Booking> findAllByDriver(User driver);
+
+    @RestResource(exported = false)
+    Optional<Booking> findOneById(Long id);
+
+    /** Used by the expiry job (#70) to find unpaid bookings whose hold has passed. */
+    @RestResource(exported = false)
+    List<Booking> findAllByStatusAndHoldExpiresAtBefore(Booking.Status status, Instant instant);
+}

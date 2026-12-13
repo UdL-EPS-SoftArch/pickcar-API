@@ -27,18 +27,27 @@ public class WebSecurityConfig {
     @Bean
     protected SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests((auth) -> auth
+                .requestMatchers("/profile/**", "/explorer/**").denyAll()
                 .requestMatchers(HttpMethod.GET, "/identity").authenticated()
                 .requestMatchers(HttpMethod.GET, "/users").authenticated()
                 .requestMatchers(HttpMethod.POST, "/users").anonymous()
                 .requestMatchers(HttpMethod.POST, "/users/*").denyAll()
                 .requestMatchers(HttpMethod.GET, "/records").permitAll()    // Allow listing public records
                 .requestMatchers(HttpMethod.GET, "/records/*").permitAll()  // Allow retrieving public records
+                .requestMatchers(HttpMethod.GET, "/documents").authenticated()
+                .requestMatchers(HttpMethod.POST, "/documents").authenticated()
+                .requestMatchers("/auditLogs", "/auditLogs/**").hasRole("ADMIN")
+                // Payment provider webhooks: no login, authenticated by the provider's signature
+                .requestMatchers(HttpMethod.POST, "/webhooks/stripe").permitAll()
                 .requestMatchers(HttpMethod.GET, "/*/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/*/*").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/*/*").authenticated()
                 .requestMatchers(HttpMethod.PATCH, "/*/*").authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/*/*").authenticated()
-                .anyRequest().permitAll())
+                // Association endpoints (e.g. /records/{id}/ownedBy) are read-only
+                .requestMatchers(HttpMethod.GET, "/*/*/**").authenticated()
+                .requestMatchers("/*/*/**").denyAll()
+                .anyRequest().authenticated())
             .csrf((csrf) -> csrf.disable())
             .sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .cors((cors) -> cors.configurationSource(corsConfigurationSource()))
