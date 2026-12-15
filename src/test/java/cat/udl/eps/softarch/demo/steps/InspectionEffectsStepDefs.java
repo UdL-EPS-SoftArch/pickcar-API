@@ -46,7 +46,7 @@ public class InspectionEffectsStepDefs {
         return bookingRepository.findAllByDriver(driver).stream().findFirst().orElseThrow();
     }
 
-    private InspectionComparison comparison() {
+    InspectionComparison comparison() {
         assertNotNull(comparison, "No comparison was returned");
         return comparison;
     }
