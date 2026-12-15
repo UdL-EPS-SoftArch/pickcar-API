@@ -20,13 +20,15 @@ import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
  * Vehicle inspections done by the driver: check-in at pickup and check-out at return.
  * Each records the mileage, the fuel level and a photo of each of the five required
  * positions (FRONT, REAR, LEFT, RIGHT, INTERIOR); check-in may also add damage photos
- * and notes about damage the vehicle already had.
+ * and notes about damage the vehicle already had. Every photo must be a JPEG or PNG
+ * image, told by the extension of its storage path.
  * <p>
  * Check-in is only allowed for a CONFIRMED booking on its pickup day (in the
  * {@code pickcar.inspection.zone} time zone), and check-out for an ACTIVE booking that
@@ -48,6 +50,8 @@ public class InspectionService {
 
     private static final int MAX_DAMAGE_NOTES = 1000;
     private static final int MAX_PHOTO_NOTE = 500;
+    /** Photo formats accepted, by the extension of their storage path (#112). */
+    private static final List<String> PHOTO_EXTENSIONS = List.of(".jpg", ".jpeg", ".png");
 
     private final BookingRepository bookingRepository;
     private final InspectionRepository inspectionRepository;
@@ -218,6 +222,10 @@ public class InspectionService {
         }
         if (photo.getStoragePath() == null || photo.getStoragePath().isBlank()) {
             throw new IllegalArgumentException("The " + photo.getPosition() + " photo has no storage path");
+        }
+        String path = photo.getStoragePath().trim().toLowerCase(Locale.ROOT);
+        if (PHOTO_EXTENSIONS.stream().noneMatch(path::endsWith)) {
+            throw new IllegalArgumentException("The " + photo.getPosition() + " photo must be a JPEG or PNG image");
         }
         if (photo.getNote() != null && photo.getNote().length() > MAX_PHOTO_NOTE) {
             throw new IllegalArgumentException("A photo note must be at most " + MAX_PHOTO_NOTE + " characters");
