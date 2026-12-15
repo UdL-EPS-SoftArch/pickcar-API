@@ -236,13 +236,39 @@ public class PaymentService {
             }
         }
 
-        Optional<Payment> hold = findSucceeded(booking, Type.DEPOSIT_HOLD);
-        if (hold.isPresent() && findSucceeded(booking, Type.DEPOSIT_RELEASE).isEmpty()
-                && findSucceeded(booking, Type.DEPOSIT_CAPTURE).isEmpty()) {
-            PaymentGateway.Result result = paymentGateway.release(hold.get().getProviderTransactionId());
-            created.add(paymentRepository.save(record(booking, Type.DEPOSIT_RELEASE, hold.get().getAmountCents(), result)));
-        }
+        releaseHeldDeposit(booking).ifPresent(created::add);
         return created;
+    }
+
+    /**
+     * Settles the money of a COMPLETED booking after its check-out (#106): releases its
+     * deposit hold. Internal operation, like {@link #settleCancellation}: the caller
+     * (InspectionService#checkOut) has already checked who may check out.
+     * <p>
+     * It is idempotent: a deposit that was never held, or was already captured or released,
+     * is not released. Keeping the deposit while an incident is open is not done here (#146).
+     *
+     * @return the DEPOSIT_RELEASE payment created, SUCCEEDED or FAILED; empty if nothing had to be released
+     * @throws IllegalStateException if the booking is not COMPLETED
+     */
+    @Transactional
+    public Optional<Payment> settleReturn(Booking booking) {
+        if (booking.getStatus() != Booking.Status.COMPLETED) {
+            throw new IllegalStateException("Only COMPLETED bookings can be settled on return");
+        }
+        return releaseHeldDeposit(booking);
+    }
+
+    /** Releases the deposit hold of a booking if it is held and was neither captured nor released. */
+    private Optional<Payment> releaseHeldDeposit(Booking booking) {
+        Optional<Payment> hold = findSucceeded(booking, Type.DEPOSIT_HOLD);
+        if (hold.isEmpty() || findSucceeded(booking, Type.DEPOSIT_RELEASE).isPresent()
+                || findSucceeded(booking, Type.DEPOSIT_CAPTURE).isPresent()) {
+            return Optional.empty();
+        }
+        PaymentGateway.Result result = paymentGateway.release(hold.get().getProviderTransactionId());
+        return Optional.of(paymentRepository.save(
+                record(booking, Type.DEPOSIT_RELEASE, hold.get().getAmountCents(), result)));
     }
 
     private static Payment record(Booking booking, Type type, int amountCents, PaymentGateway.Result result) {

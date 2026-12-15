@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -30,7 +31,12 @@ import java.util.Set;
  * Check-in is only allowed for a CONFIRMED booking on its pickup day (in the
  * {@code pickcar.inspection.zone} time zone), and check-out for an ACTIVE booking that
  * was checked in, with a mileage not lower than at check-in. Each booking has at most one
- * inspection of each type. Moving the booking to ACTIVE or COMPLETED is not done here (#106).
+ * inspection of each type.
+ * <p>
+ * A check-in moves the booking to ACTIVE, and a check-out moves it to COMPLETED and
+ * releases its deposit hold (PaymentService#settleReturn, #106). Keeping the deposit
+ * while an incident is open belongs to the Incident aggregate (#146), not yet implemented.
+ * {@link #compare} reports the differences between both inspections (#107).
  * <p>
  * Callers must be authenticated; a driver can only inspect their own bookings and an
  * ADMIN any. Errors follow the other services: IllegalArgumentException for invalid
@@ -46,15 +52,18 @@ public class InspectionService {
     private final BookingRepository bookingRepository;
     private final InspectionRepository inspectionRepository;
     private final InspectionPhotoRepository inspectionPhotoRepository;
+    private final PaymentService paymentService;
     private final ZoneId zone;
 
     public InspectionService(BookingRepository bookingRepository,
                              InspectionRepository inspectionRepository,
                              InspectionPhotoRepository inspectionPhotoRepository,
+                             PaymentService paymentService,
                              @Value("${pickcar.inspection.zone:Europe/Madrid}") String zone) {
         this.bookingRepository = bookingRepository;
         this.inspectionRepository = inspectionRepository;
         this.inspectionPhotoRepository = inspectionPhotoRepository;
+        this.paymentService = paymentService;
         this.zone = ZoneId.of(zone);
     }
 
@@ -98,6 +107,8 @@ public class InspectionService {
         Inspection inspection = save(booking, Inspection.Type.CHECK_IN, mileage, fuelLevel, notes);
         savePhotos(inspection, photos, InspectionPhoto.Type.REQUIRED);
         savePhotos(inspection, damage, InspectionPhoto.Type.DAMAGE);
+        booking.setStatus(Booking.Status.ACTIVE);
+        bookingRepository.save(booking);
         return inspection;
     }
 
@@ -132,7 +143,50 @@ public class InspectionService {
 
         Inspection inspection = save(booking, Inspection.Type.CHECK_OUT, mileage, fuelLevel, null);
         savePhotos(inspection, photos, InspectionPhoto.Type.REQUIRED);
+        booking.setStatus(Booking.Status.COMPLETED);
+        paymentService.settleReturn(bookingRepository.save(booking));
         return inspection;
+    }
+
+    /**
+     * Compares the check-in and the check-out of a booking (#107): mileage driven, fuel
+     * levels and the REQUIRED photos of each position side by side, plus the damage
+     * reported at check-in.
+     *
+     * @throws IllegalStateException   if the booking has no check-in or no check-out yet
+     * @throws EntityNotFoundException if the booking does not exist or is not the caller's
+     */
+    @Transactional(readOnly = true)
+    @PreAuthorize("isAuthenticated()")
+    public InspectionComparison compare(Long bookingId) {
+        Booking booking = getOwnBooking(bookingId);
+        Inspection checkIn = inspectionRepository.findByBookingAndType(booking, Inspection.Type.CHECK_IN)
+                .orElseThrow(() -> new IllegalStateException("The booking has no check-in"));
+        Inspection checkOut = inspectionRepository.findByBookingAndType(booking, Inspection.Type.CHECK_OUT)
+                .orElseThrow(() -> new IllegalStateException("The booking has no check-out"));
+
+        List<InspectionPhoto> checkInPhotos = inspectionPhotoRepository.findAllByInspection(checkIn);
+        List<InspectionPhoto> checkOutPhotos = inspectionPhotoRepository.findAllByInspection(checkOut);
+        List<InspectionComparison.PhotoPair> pairs = Arrays.stream(InspectionPhoto.Position.values())
+                .map(position -> new InspectionComparison.PhotoPair(position,
+                        requiredPhoto(checkInPhotos, position), requiredPhoto(checkOutPhotos, position)))
+                .toList();
+        List<InspectionPhoto> damagePhotos = checkInPhotos.stream()
+                .filter(photo -> photo.getType() == InspectionPhoto.Type.DAMAGE)
+                .toList();
+
+        // FuelLevel is declared from FULL to EMPTY, so a higher ordinal means less fuel
+        boolean fuelLower = checkOut.getFuelLevel().ordinal() > checkIn.getFuelLevel().ordinal();
+        return new InspectionComparison(booking.getId(), checkIn, checkOut,
+                checkOut.getMileage() - checkIn.getMileage(), fuelLower, pairs, damagePhotos,
+                checkIn.getDamageNotes());
+    }
+
+    private static InspectionPhoto requiredPhoto(List<InspectionPhoto> photos, InspectionPhoto.Position position) {
+        return photos.stream()
+                .filter(photo -> photo.getType() == InspectionPhoto.Type.REQUIRED && photo.getPosition() == position)
+                .findFirst()
+                .orElse(null);
     }
 
     /** Required photos of every position, a positive mileage and a fuel level. */
