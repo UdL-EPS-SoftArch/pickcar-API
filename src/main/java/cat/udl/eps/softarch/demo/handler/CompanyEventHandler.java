@@ -3,6 +3,7 @@ package cat.udl.eps.softarch.demo.handler;
 import cat.udl.eps.softarch.demo.domain.Company;
 import cat.udl.eps.softarch.demo.domain.Company.Status;
 import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.service.CompanyRegistrationService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
 import jakarta.persistence.NoResultException;
@@ -10,6 +11,8 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.rest.core.RepositoryConstraintViolationException;
+import org.springframework.data.rest.core.annotation.HandleAfterCreate;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
@@ -17,6 +20,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.Errors;
 
 import java.util.Objects;
 
@@ -28,6 +33,12 @@ public class CompanyEventHandler {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    private final CompanyRegistrationService companyRegistrationService;
+
+    public CompanyEventHandler(CompanyRegistrationService companyRegistrationService) {
+        this.companyRegistrationService = companyRegistrationService;
+    }
 
     @HandleBeforeCreate
     public void handleCompanyPreCreate(Company company) {
@@ -42,6 +53,20 @@ public class CompanyEventHandler {
         // Business rule: new companies always start pending verification.
         company.setStatus(Status.PENDING);
         company.setRejectionReason(null);
+        // Same CIF rules as CompanyRegistrationService: valid format (400) and unique (409).
+        try {
+            company.setCif(companyRegistrationService.validateCif(company.getCif()));
+        } catch (IllegalArgumentException e) {
+            Errors errors = new BeanPropertyBindingResult(company, "company");
+            errors.rejectValue("cif", "invalid", "CIF format is not valid");
+            throw new RepositoryConstraintViolationException(errors);
+        }
+    }
+
+    @HandleAfterCreate
+    public void handleCompanyPostCreate(Company company) {
+        logger.info("After creating company {}", company.getId());
+        companyRegistrationService.notifyOwner(company);
     }
 
     @HandleBeforeSave
