@@ -3,6 +3,7 @@ package cat.udl.eps.softarch.demo.handler;
 import cat.udl.eps.softarch.demo.domain.Company;
 import cat.udl.eps.softarch.demo.domain.Vehicle;
 import cat.udl.eps.softarch.demo.domain.Vehicle.Status;
+import cat.udl.eps.softarch.demo.service.FleetManagementService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
 import jakarta.persistence.NoResultException;
@@ -10,6 +11,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
@@ -29,6 +31,12 @@ public class VehicleEventHandler {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    private final FleetManagementService fleetManagementService;
+
+    public VehicleEventHandler(FleetManagementService fleetManagementService) {
+        this.fleetManagementService = fleetManagementService;
+    }
 
     @HandleBeforeCreate
     public void handleVehiclePreCreate(Vehicle vehicle) {
@@ -58,6 +66,16 @@ public class VehicleEventHandler {
             }
         }
 
+        // Same fleet rules as FleetManagementService (#133): approved company (400),
+        // case-insensitive unique plate (409) and pickup point of the same company (400).
+        try {
+            fleetManagementService.requireApprovedToAddVehicles(persistedCompany);
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        vehicle.setPlate(checkPlate(vehicle.getPlate(), null));
+        checkPickupPoint(persistedCompany.getId(), vehicle.getPickupPointId());
+
         // Business rule: new vehicles always start pending verification.
         vehicle.setStatus(Status.PENDING);
     }
@@ -76,6 +94,15 @@ public class VehicleEventHandler {
                     && !Objects.equals(persistedCompanyId, vehicle.getCompany().getId())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "The company of a Vehicle cannot be changed");
+            }
+
+            // Only re-check the plate and pickup point when they change (#133).
+            if (vehicle.getPlate() != null
+                    && !vehicle.getPlate().equals(persistedValue("plate", vehicle.getId()))) {
+                vehicle.setPlate(checkPlate(vehicle.getPlate(), vehicle.getId()));
+            }
+            if (!Objects.equals(persistedPickupPointId(vehicle.getId()), vehicle.getPickupPointId())) {
+                checkPickupPoint(vehicle.getCompany().getId(), vehicle.getPickupPointId());
             }
 
             Status persistedStatus = persistedStatus(vehicle.getId());
@@ -107,6 +134,22 @@ public class VehicleEventHandler {
             case PAUSED -> to == Status.ACTIVE || to == Status.RETIRED;
             case REJECTED, RETIRED -> false;
         };
+    }
+
+    private String checkPlate(String plate, Long vehicleId) {
+        try {
+            return fleetManagementService.validatePlate(plate, vehicleId);
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        }
+    }
+
+    private void checkPickupPoint(Long companyId, Long pickupPointId) {
+        try {
+            fleetManagementService.validatePickupPoint(companyId, pickupPointId);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 
     private Authentication authentication() {
@@ -157,6 +200,11 @@ public class VehicleEventHandler {
 
     private Long persistedCompanyId(Long id) {
         Object value = persistedValue("company.id", id);
+        return value instanceof Number n ? n.longValue() : null;
+    }
+
+    private Long persistedPickupPointId(Long id) {
+        Object value = persistedValue("pickupPointId", id);
         return value instanceof Number n ? n.longValue() : null;
     }
 

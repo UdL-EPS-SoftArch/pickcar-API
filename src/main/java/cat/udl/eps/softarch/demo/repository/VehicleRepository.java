@@ -6,8 +6,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
+import org.hibernate.jpa.HibernateHints;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
@@ -102,4 +105,16 @@ public interface VehicleRepository extends CrudRepository<Vehicle, Long>, Paging
 
     @RestResource(exported = false)
     List<Vehicle> findAllByCompany(Company company);
+
+    /**
+     * Case-insensitive plate uniqueness checks for FleetManagementService (#133). The COMMIT
+     * flush mode keeps the vehicle being validated from being flushed before the check.
+     */
+    @RestResource(exported = false)
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
+    boolean existsByPlateIgnoreCase(String plate);
+
+    @RestResource(exported = false)
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
+    boolean existsByPlateIgnoreCaseAndIdNot(String plate, Long id);
 }

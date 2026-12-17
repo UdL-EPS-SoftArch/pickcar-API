@@ -61,3 +61,23 @@ Feature: Manage Vehicle
         When I change the company of the vehicle with plate "1234ABC" to "B87654321"
         Then The response code is 403
         And The vehicle with plate "1234ABC" belongs to company "B12345678"
+
+    Scenario: A vehicle cannot be created for a company that is not approved
+        Given I login as "owner@sample.app" with password "password"
+        When I create a vehicle with plate "1234ABC" for company "B11111111" with status "PENDING"
+        Then The response code is 400
+        And The error message is "Only APPROVED companies can add vehicles"
+
+    Scenario: A vehicle cannot reuse a registered plate in another case
+        Given There is a vehicle with plate "1234ABC" for company "B87654321"
+        And I login as "owner@sample.app" with password "password"
+        When I create a vehicle with plate "1234abc" for company "B12345678" with status "PENDING"
+        Then The response code is 409
+        And The error message is "Plate already registered: 1234ABC"
+
+    Scenario: A vehicle cannot be created at a pickup point of another company
+        Given There is a pickup point named "Girona Centre" for company "B87654321"
+        And I login as "owner@sample.app" with password "password"
+        When I create a vehicle with plate "1234ABC" for company "B12345678" at pickup point "Girona Centre"
+        Then The response code is 400
+        And The error message is "The pickup point does not belong to the company of the vehicle"

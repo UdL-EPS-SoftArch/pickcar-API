@@ -52,4 +52,8 @@ public interface PickupPointRepository extends CrudRepository<PickupPoint, Long>
 
     @RestResource(exported = false)
     List<PickupPoint> findAllByCompany(Company company);
+
+    /** Unfiltered lookup to check that a vehicle's pickup point belongs to its company (#133). */
+    @RestResource(exported = false)
+    Optional<PickupPoint> findOneById(Long id);
 }
