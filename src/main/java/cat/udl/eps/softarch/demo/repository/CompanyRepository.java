@@ -41,4 +41,8 @@ public interface CompanyRepository extends CrudRepository<Company, Long>, Paging
 
     @RestResource(exported = false)
     Optional<Company> findByCif(String cif);
+
+    /** Unfiltered lookup for FleetManagementService (#131), which checks ownership itself. */
+    @RestResource(exported = false)
+    Optional<Company> findOneById(Long id);
 }
