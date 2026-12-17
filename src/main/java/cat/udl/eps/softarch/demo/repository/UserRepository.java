@@ -31,6 +31,10 @@ public interface UserRepository extends CrudRepository<User, Long>, PagingAndSor
   @RestResource(exported = false)
   Optional<User> findByEmail(String email);
 
+  // Internal lookup for services (no authentication context): not exposed over REST
+  @RestResource(exported = false)
+  Optional<User> findOneById(Long id);
+
   // Internal lookup of the stored password hash, used to detect password changes
   @RestResource(exported = false)
   @Query("SELECT u.password FROM User u WHERE u.id = :id")

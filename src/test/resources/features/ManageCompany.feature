@@ -19,6 +19,18 @@ Feature: Manage Company
         When I create a new company with CIF "B12345678" and no documents
         Then The response code is 400
 
+    Scenario: A company with an invalid CIF format is rejected
+        Given I login as "user@sample.app" with password "password"
+        When I create a new company with CIF "1234ABCD" and status "PENDING"
+        Then The response code is 400
+        And The error message is "CIF format is not valid"
+
+    Scenario: A company with an already registered CIF is rejected
+        Given I login as "user@sample.app" with password "password"
+        And There is a company with CIF "B12345678" owned by "another@sample.app"
+        When I create a new company with CIF "b12345678" and status "PENDING"
+        Then The response code is 409
+
     Scenario: Cannot retrieve a company owned by another user
         Given I login as "another@sample.app" with password "password"
         And There is a company with CIF "B12345678" owned by "user@sample.app"
