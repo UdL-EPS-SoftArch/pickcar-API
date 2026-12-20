@@ -3,6 +3,7 @@ package cat.udl.eps.softarch.demo.steps;
 import cat.udl.eps.softarch.demo.domain.Company;
 import cat.udl.eps.softarch.demo.domain.Vehicle;
 import cat.udl.eps.softarch.demo.repository.CompanyRepository;
+import cat.udl.eps.softarch.demo.repository.PickupPointRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import cat.udl.eps.softarch.demo.repository.VehicleRepository;
 import io.cucumber.java.en.And;
@@ -23,13 +24,16 @@ public class ManageVehicleStepDefs {
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
     private final VehicleRepository vehicleRepository;
+    private final PickupPointRepository pickupPointRepository;
 
     public ManageVehicleStepDefs(StepDefs stepDefs, UserRepository userRepository,
-                                 CompanyRepository companyRepository, VehicleRepository vehicleRepository) {
+                                 CompanyRepository companyRepository, VehicleRepository vehicleRepository,
+                                 PickupPointRepository pickupPointRepository) {
         this.stepDefs = stepDefs;
         this.userRepository = userRepository;
         this.companyRepository = companyRepository;
         this.vehicleRepository = vehicleRepository;
+        this.pickupPointRepository = pickupPointRepository;
     }
 
     private Company companyWithCif(String cif) {
@@ -93,6 +97,18 @@ public class ManageVehicleStepDefs {
         Vehicle vehicle = newVehicle(plate);
         vehicle.setCompany(companyWithCif(cif));
         vehicle.setStatus(Vehicle.Status.valueOf(status));
+        postVehicle(vehicle);
+    }
+
+    @When("I create a vehicle with plate {string} for company {string} at pickup point {string}")
+    public void iCreateAVehicleAtPickupPoint(String plate, String cif, String pickupPoint) throws Throwable {
+        Vehicle vehicle = newVehicle(plate);
+        vehicle.setCompany(companyWithCif(cif));
+        vehicle.setPickupPointId(pickupPointRepository.findByName(pickupPoint).orElseThrow().getId());
+        postVehicle(vehicle);
+    }
+
+    private void postVehicle(Vehicle vehicle) throws Throwable {
         stepDefs.result = stepDefs.mockMvc.perform(
                 post("/vehicles")
                         .contentType(MediaType.APPLICATION_JSON)

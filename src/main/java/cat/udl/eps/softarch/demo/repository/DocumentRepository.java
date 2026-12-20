@@ -53,4 +53,8 @@ public interface DocumentRepository extends CrudRepository<Document, Long>, Pagi
 
     @RestResource(exported = false)
     List<Document> findByFileName(String fileName);
+
+    /** Unfiltered lookup for FleetManagementService (#131), which checks the uploader itself. */
+    @RestResource(exported = false)
+    Optional<Document> findOneById(Long id);
 }
