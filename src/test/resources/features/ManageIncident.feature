@@ -14,6 +14,8 @@ Feature: Manage Incident
     And There is a vehicle with plate "7777GGG" for company "B30000003" with status "ACTIVE"
     And There is a booking of vehicle "7777GGG" by driver "driver@sample.app"
     And There is a booking of vehicle "7777GGG" by driver "other@sample.app"
+    And The booking of driver "driver@sample.app" has status "ACTIVE"
+    And The booking of driver "other@sample.app" has status "ACTIVE"
     And The booking of driver "driver@sample.app" has a "DAMAGE" incident reported by "driver@sample.app"
     And The booking of driver "other@sample.app" has a "BREAKDOWN" incident reported by "other@sample.app"
 
@@ -43,6 +45,28 @@ Feature: Manage Incident
     When I report a "DAMAGE" incident described as "Not my car" for the booking of driver "other@sample.app"
     Then The response code is 400
     And There is no incident described as "Not my car"
+
+  # Validation rules of #145, also enforced over REST by the IncidentEventHandler
+  Scenario: A driver cannot set the estimated cost of an incident
+    Given I login as "driver@sample.app" with password "password"
+    When I report a "DAMAGE" incident described as "Dent" with estimated cost 10000 for the booking of driver "driver@sample.app"
+    Then The response code is 403
+    And There is no incident described as "Dent"
+    When I change the estimated cost of the incident of the booking of driver "driver@sample.app" to 10000
+    Then The response code is 403
+
+  Scenario: Incidents can only be reported on ACTIVE or COMPLETED bookings
+    Given The booking of driver "driver@sample.app" has status "CONFIRMED"
+    And I login as "driver@sample.app" with password "password"
+    When I report a "DAMAGE" incident described as "Too early" for the booking of driver "driver@sample.app"
+    Then The response code is 409
+    And There is no incident described as "Too early"
+
+  Scenario: An ADMIN sets the estimated cost of an incident
+    Given I login as "admin@sample.app" with password "password"
+    When I change the estimated cost of the incident of the booking of driver "driver@sample.app" to 12000
+    Then The response code is 200
+    And The incident of the booking of driver "driver@sample.app" has estimated cost 12000
 
   Scenario: An incident cannot be reported without logging in
     Given I'm not logged in

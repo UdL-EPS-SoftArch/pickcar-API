@@ -28,8 +28,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Incident entity and repository (#142): reporting over REST and row-level access for the
- * booking's driver, the company owning the vehicle and ADMINs. The report/review/resolve
- * rules of the IncidentService belong to #144 and #146.
+ * booking's driver, the company owning the vehicle and ADMINs, plus the validation rules of
+ * #145 that the IncidentEventHandler also enforces over REST. The IncidentService itself is
+ * tested in IncidentServiceStepDefs.
  */
 public class ManageIncidentStepDefs {
 
@@ -98,6 +99,13 @@ public class ManageIncidentStepDefs {
                 + "\"resolvedAt\":\"" + Instant.now() + "\"}");
     }
 
+    @When("I report a {string} incident described as {string} with estimated cost {int} for the booking of driver {string}")
+    public void iReportAnIncidentWithEstimatedCost(String type, String description, int cost, String email) throws Throwable {
+        postIncident("{\"booking\":\"" + bookingOf(email).getUri() + "\","
+                + "\"type\":\"" + type + "\",\"description\":\"" + description + "\","
+                + "\"estimatedCostCents\":" + cost + "}");
+    }
+
     @And("The reported incident has type {string}, status {string} and reporter {string}")
     public void theReportedIncidentHas(String type, String status, String reporterEmail) {
         Incident incident = reportedIncident();
@@ -164,6 +172,23 @@ public class ManageIncidentStepDefs {
                     .accept(MediaType.APPLICATION_JSON)
                     .with(AuthenticationStepDefs.authenticate()))
             .andDo(print());
+    }
+
+    @When("I change the estimated cost of the incident of the booking of driver {string} to {int}")
+    public void iChangeTheEstimatedCostOfTheIncident(String email, int cost) throws Throwable {
+        stepDefs.result = stepDefs.mockMvc.perform(
+                patch(incidentOf(email).getUri())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"estimatedCostCents\":" + cost + "}")
+                    .characterEncoding(StandardCharsets.UTF_8)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .with(AuthenticationStepDefs.authenticate()))
+            .andDo(print());
+    }
+
+    @And("The incident of the booking of driver {string} has estimated cost {int}")
+    public void theIncidentHasEstimatedCost(String email, int cost) {
+        assertEquals(cost, incidentOf(email).getEstimatedCostCents());
     }
 
     @And("The incident of the booking of driver {string} is described as {string}")
