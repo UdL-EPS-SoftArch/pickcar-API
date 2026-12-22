@@ -2,6 +2,7 @@ package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.Company;
 import cat.udl.eps.softarch.demo.domain.PickupPoint;
+import cat.udl.eps.softarch.demo.service.PickupPointService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
 import jakarta.persistence.NoResultException;
@@ -28,6 +29,12 @@ public class PickupPointEventHandler {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    private final PickupPointService pickupPointService;
+
+    public PickupPointEventHandler(PickupPointService pickupPointService) {
+        this.pickupPointService = pickupPointService;
+    }
 
     @HandleBeforeCreate
     public void handlePickupPointPreCreate(PickupPoint pickupPoint) {
@@ -77,6 +84,17 @@ public class PickupPointEventHandler {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "The company of a pickup point cannot be changed");
             }
+
+            // Same rule as PickupPointService#deactivatePickupPoint (#132): no deactivation
+            // while the pickup point has future bookings (409).
+            if (Boolean.TRUE.equals(persistedActive(pickupPoint.getId()))
+                    && Boolean.FALSE.equals(pickupPoint.getActive())) {
+                try {
+                    pickupPointService.requireNoFutureBookings(pickupPoint.getId());
+                } catch (IllegalStateException e) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+                }
+            }
         }
     }
 
@@ -107,6 +125,19 @@ public class PickupPointEventHandler {
         query.setFlushMode(FlushModeType.COMMIT);
         try {
             return (Company) query.getSingleResult();
+        } catch (NoResultException e) {
+            return null;
+        }
+    }
+
+    private Boolean persistedActive(Long id) {
+        Query query = entityManager.createQuery(
+                "SELECT p.active FROM PickupPoint p WHERE p.id = :id");
+        query.setParameter("id", id);
+        // Do not flush the dirty entity we are about to validate.
+        query.setFlushMode(FlushModeType.COMMIT);
+        try {
+            return (Boolean) query.getSingleResult();
         } catch (NoResultException e) {
             return null;
         }

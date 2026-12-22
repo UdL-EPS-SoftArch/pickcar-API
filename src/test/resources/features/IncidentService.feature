@@ -117,7 +117,8 @@ Feature: Incident service
   # resolveIncident
 
   Scenario: An ADMIN resolves an incident under review with a deduction
-    Given The booking of driver "driver@sample.app" has a "DAMAGE" incident reported by "driver@sample.app"
+    Given The booking of driver "driver@sample.app" has a succeeded "DEPOSIT_HOLD" payment of 20000
+    And The booking of driver "driver@sample.app" has a "DAMAGE" incident reported by "driver@sample.app"
     And The incident of the booking of driver "driver@sample.app" is under review
     And I act as the user "admin@sample.app"
     When I resolve the incident of the booking of driver "driver@sample.app" as admin "admin@sample.app" with deduction 5000 and resolution "Repair of the door"

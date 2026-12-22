@@ -59,6 +59,16 @@ Feature: Manage Pickup Point
         Then The response code is 200
         And The pickup point named "Lleida Centre" is not active
 
+    Scenario: A pickup point with future bookings cannot be deactivated
+        Given There is a registered user with email "driver@sample.app" and password "password"
+        And There is a vehicle with plate "1234ABC" for company "B12345678" with status "ACTIVE"
+        And The vehicle with plate "1234ABC" is at pickup point "Lleida Centre"
+        And There is a booking of vehicle "1234ABC" by driver "driver@sample.app"
+        And I login as "owner@sample.app" with password "password"
+        When I deactivate the pickup point named "Lleida Centre"
+        Then The response code is 409
+        And The pickup point named "Lleida Centre" is active
+
     Scenario: Another owner cannot modify a pickup point
         Given I login as "another@sample.app" with password "password"
         When I deactivate the pickup point named "Lleida Centre"

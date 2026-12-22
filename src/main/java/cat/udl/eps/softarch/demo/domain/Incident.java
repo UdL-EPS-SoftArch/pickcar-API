@@ -77,7 +77,10 @@ public class Incident extends UriEntity<Long> {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String resolution;
 
-    /** Amount deducted from the booking's deposit when the incident is resolved. */
+    /**
+     * Amount deducted from the booking's deposit when the incident is resolved; captured
+     * once the booking is COMPLETED and all its incidents are RESOLVED (#146).
+     */
     @PositiveOrZero
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Integer deductionAmountCents;

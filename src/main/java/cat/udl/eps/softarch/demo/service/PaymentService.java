@@ -2,10 +2,12 @@ package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.audit.Audited;
 import cat.udl.eps.softarch.demo.domain.Booking;
+import cat.udl.eps.softarch.demo.domain.Incident;
 import cat.udl.eps.softarch.demo.domain.Payment;
 import cat.udl.eps.softarch.demo.domain.Payment.Status;
 import cat.udl.eps.softarch.demo.domain.Payment.Type;
 import cat.udl.eps.softarch.demo.repository.BookingRepository;
+import cat.udl.eps.softarch.demo.repository.IncidentRepository;
 import cat.udl.eps.softarch.demo.repository.PaymentRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,9 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Money movements of a booking at the payment provider (PaymentGateway): the rental
@@ -30,7 +34,11 @@ import java.util.Optional;
  * twice; the existing successful payment is returned instead.
  * <p>
  * Callers must be authenticated; a driver can only act on their own bookings and an ADMIN
- * on any. Capturing a deposit is ADMIN-only. Errors follow the other services:
+ * on any. Capturing a deposit is ADMIN-only.
+ * <p>
+ * The deposit of a returned booking is kept while any of its incidents is OPEN or
+ * UNDER_REVIEW, and settled once all are RESOLVED (#146): the deductions decided by an ADMIN
+ * are captured from the hold and the rest is released. Errors follow the other services:
  * IllegalArgumentException for invalid input, IllegalStateException for business rules,
  * EntityNotFoundException for missing (or not visible) bookings and payments, and
  * AccessDeniedException for forbidden actions.
@@ -38,14 +46,19 @@ import java.util.Optional;
 @Service
 public class PaymentService {
 
+    /** Incidents that keep the deposit of their booking held (#146). */
+    private static final Set<Incident.Status> UNRESOLVED = EnumSet.of(Incident.Status.OPEN, Incident.Status.UNDER_REVIEW);
+
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
+    private final IncidentRepository incidentRepository;
     private final PaymentGateway paymentGateway;
 
     public PaymentService(PaymentRepository paymentRepository, BookingRepository bookingRepository,
-                          PaymentGateway paymentGateway) {
+                          IncidentRepository incidentRepository, PaymentGateway paymentGateway) {
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
+        this.incidentRepository = incidentRepository;
         this.paymentGateway = paymentGateway;
     }
 
@@ -241,29 +254,89 @@ public class PaymentService {
     }
 
     /**
-     * Settles the money of a COMPLETED booking after its check-out (#106): releases its
-     * deposit hold. Internal operation, like {@link #settleCancellation}: the caller
-     * (InspectionService#checkOut) has already checked who may check out.
+     * Settles the deposit of a COMPLETED booking (#106, #146), after its check-out or the
+     * resolution of its last incident. Internal operation, like {@link #settleCancellation}:
+     * the callers (InspectionService#checkOut and IncidentService#resolveIncident) have
+     * already checked who may act.
+     * <p>
+     * While any incident of the booking is OPEN or UNDER_REVIEW the deposit stays held and
+     * nothing is settled. Otherwise the deductions of its RESOLVED incidents are captured
+     * from the hold and the rest is released; without deductions the whole hold is released.
      * <p>
      * It is idempotent: a deposit that was never held, or was already captured or released,
-     * is not released. Keeping the deposit while an incident is open is not done here (#146).
+     * is not settled again.
      *
-     * @return the DEPOSIT_RELEASE payment created, SUCCEEDED or FAILED; empty if nothing had to be released
+     * @return the payments created, SUCCEEDED or FAILED; empty if nothing had to be settled
      * @throws IllegalStateException if the booking is not COMPLETED
      */
     @Transactional
-    public Optional<Payment> settleReturn(Booking booking) {
+    public List<Payment> settleReturn(Booking booking) {
         if (booking.getStatus() != Booking.Status.COMPLETED) {
             throw new IllegalStateException("Only COMPLETED bookings can be settled on return");
         }
-        return releaseHeldDeposit(booking);
+        if (incidentRepository.existsByBookingAndStatusIn(booking, UNRESOLVED)) {
+            return List.of();
+        }
+        long deductionCents = incidentRepository.sumResolvedDeductions(booking);
+        if (deductionCents == 0) {
+            return releaseHeldDeposit(booking).map(List::of).orElse(List.of());
+        }
+        return captureDeduction(booking, deductionCents);
+    }
+
+    /**
+     * Checks that a deduction can be taken from the deposit of a booking (#146): it needs a
+     * deposit still held, and the deductions of its RESOLVED incidents plus this one cannot
+     * exceed the hold. A deduction of 0 is always accepted.
+     *
+     * @throws IllegalStateException if there is no deposit held or the deductions exceed it
+     */
+    public void checkDeduction(Booking booking, int deductionCents) {
+        if (deductionCents == 0) {
+            return;
+        }
+        Optional<Payment> hold = findSucceeded(booking, Type.DEPOSIT_HOLD);
+        if (hold.isEmpty() || isDepositSettled(booking)) {
+            throw new IllegalStateException("The booking has no deposit held to deduct from");
+        }
+        if (incidentRepository.sumResolvedDeductions(booking) + deductionCents > hold.get().getAmountCents()) {
+            throw new IllegalStateException("The deductions exceed the deposit held");
+        }
+    }
+
+    /**
+     * Captures the deduction from the deposit hold and records the release of the rest. A
+     * partial capture makes the provider release what is not captured (Stripe cancels the
+     * remainder of the PaymentIntent), so the release is recorded without another call.
+     */
+    private List<Payment> captureDeduction(Booking booking, long deductionCents) {
+        Optional<Payment> hold = findSucceeded(booking, Type.DEPOSIT_HOLD);
+        if (hold.isEmpty() || isDepositSettled(booking)) {
+            return List.of();
+        }
+        int heldCents = hold.get().getAmountCents();
+        int captureCents = (int) Math.min(deductionCents, heldCents);
+        PaymentGateway.Result result = paymentGateway.capture(hold.get().getProviderTransactionId(), captureCents);
+        List<Payment> created = new ArrayList<>();
+        created.add(paymentRepository.save(record(booking, Type.DEPOSIT_CAPTURE, captureCents, result)));
+        if (result.succeeded() && captureCents < heldCents) {
+            String holdId = hold.get().getProviderTransactionId();
+            PaymentGateway.Result remainder = new PaymentGateway.Result(true, holdId == null ? null : holdId + ":remainder");
+            created.add(paymentRepository.save(
+                    record(booking, Type.DEPOSIT_RELEASE, heldCents - captureCents, remainder)));
+        }
+        return created;
+    }
+
+    private boolean isDepositSettled(Booking booking) {
+        return findSucceeded(booking, Type.DEPOSIT_RELEASE).isPresent()
+                || findSucceeded(booking, Type.DEPOSIT_CAPTURE).isPresent();
     }
 
     /** Releases the deposit hold of a booking if it is held and was neither captured nor released. */
     private Optional<Payment> releaseHeldDeposit(Booking booking) {
         Optional<Payment> hold = findSucceeded(booking, Type.DEPOSIT_HOLD);
-        if (hold.isEmpty() || findSucceeded(booking, Type.DEPOSIT_RELEASE).isPresent()
-                || findSucceeded(booking, Type.DEPOSIT_CAPTURE).isPresent()) {
+        if (hold.isEmpty() || isDepositSettled(booking)) {
             return Optional.empty();
         }
         PaymentGateway.Result result = paymentGateway.release(hold.get().getProviderTransactionId());

@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.service;
 
+import cat.udl.eps.softarch.demo.audit.Audited;
 import cat.udl.eps.softarch.demo.domain.Booking;
 import cat.udl.eps.softarch.demo.domain.Company;
 import cat.udl.eps.softarch.demo.domain.Incident;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -36,8 +38,11 @@ import java.util.Set;
  * When the company (or an ADMIN on its behalf) reports an incident, the driver of the booking
  * is emailed with its type, description and estimated cost (#148).
  * <p>
- * Resolving only records the decision: capturing the deduction from the deposit, releasing
- * the rest and keeping the deposit while incidents are open belong to #146.
+ * The deposit of the booking is kept while any of its incidents is OPEN or UNDER_REVIEW (#146).
+ * Resolving an incident records the ADMIN's decision, which is audited and emailed to the
+ * driver and the company; the deductions of a booking must fit in its held deposit. Once the
+ * booking is COMPLETED and all its incidents are RESOLVED, the deductions are captured from
+ * the deposit and the rest is released (PaymentService#settleReturn), either here or at check-out.
  * <p>
  * Errors follow the other services: IllegalArgumentException for invalid input,
  * IllegalStateException for business rules, EntityNotFoundException for missing bookings or
@@ -52,14 +57,20 @@ public class IncidentService {
     private final IncidentRepository incidentRepository;
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
+    private final PaymentService paymentService;
+    private final IncidentResolutionEmailService emailService;
     private final IncidentReportEmailService reportEmailService;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public IncidentService(IncidentRepository incidentRepository, BookingRepository bookingRepository,
-                           UserRepository userRepository, IncidentReportEmailService reportEmailService) {
+                           UserRepository userRepository, PaymentService paymentService,
+                           IncidentResolutionEmailService emailService,
+                           IncidentReportEmailService reportEmailService) {
         this.incidentRepository = incidentRepository;
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
+        this.paymentService = paymentService;
+        this.emailService = emailService;
         this.reportEmailService = reportEmailService;
     }
 
@@ -133,18 +144,22 @@ public class IncidentService {
 
     /**
      * Resolves an incident UNDER_REVIEW, recording the deduction from the deposit and the
-     * resolution. Settling the deduction against the deposit belongs to #146.
+     * resolution (#147). If the booking is COMPLETED and this was its last unresolved
+     * incident, its deposit is settled: the deductions are captured and the rest released
+     * (#146). The resolution is audited and emailed to the driver and the company.
      *
      * @param deductionCents amount to deduct from the deposit, in cents, 0 for none
      * @param resolution     explanation of the decision, required, at most 2000 characters
      * @param adminId        id of the ADMIN resolving the incident, who must be the caller
      * @throws AccessDeniedException    if the caller is not an ADMIN or is not the given admin
      * @throws IllegalArgumentException if the deduction or the resolution is not valid
-     * @throws IllegalStateException    if the incident is not UNDER_REVIEW
+     * @throws IllegalStateException    if the incident is not UNDER_REVIEW, or the deduction needs a deposit
+     *                                  that is not held or exceeds what is held
      * @throws EntityNotFoundException  if the incident does not exist
      */
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "RESOLVE_INCIDENT", entityType = "Incident")
     public Incident resolveIncident(Long incidentId, Integer deductionCents, String resolution, Long adminId) {
         User admin = checkActingAdmin(adminId);
         Incident incident = getIncident(incidentId);
@@ -158,13 +173,39 @@ public class IncidentService {
             throw new IllegalArgumentException("The deduction cannot be negative");
         }
         String text = requiredText(resolution, "A resolution is required", "The resolution");
+        Booking booking = incident.getBooking();
+        paymentService.checkDeduction(booking, deductionCents);
 
         incident.setDeductionAmountCents(deductionCents);
         incident.setResolution(text);
         incident.setResolvedBy(admin);
         incident.setResolvedAt(Instant.now());
         incident.setStatus(Incident.Status.RESOLVED);
-        return incidentRepository.save(incident);
+        Incident resolved = incidentRepository.save(incident);
+
+        if (booking.getStatus() == Booking.Status.COMPLETED) {
+            paymentService.settleReturn(booking);
+        }
+        notifyResolution(resolved);
+        return resolved;
+    }
+
+    /** Emails the resolution to the driver of the booking and to the owner of the vehicle's company. */
+    private void notifyResolution(Incident incident) {
+        Booking booking = incident.getBooking();
+        Company company = booking.getVehicle().getCompany();
+        List<User> parties = new ArrayList<>();
+        parties.add(booking.getDriver());
+        if (company != null) {
+            parties.add(company.getOwner());
+        }
+        parties.stream()
+                .filter(user -> user != null && user.getEmail() != null)
+                .map(User::getEmail)
+                .distinct()
+                .forEach(email -> emailService.sendResolutionEmail(email, booking.getId(), incident.getId(),
+                        booking.getVehicle().getPlate(), incident.getType().name(), incident.getResolution(),
+                        incident.getDeductionAmountCents()));
     }
 
     /**

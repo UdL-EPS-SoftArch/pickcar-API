@@ -81,6 +81,20 @@ public interface BookingRepository extends CrudRepository<Booking, Long>, Paging
                               @Param("pickupTime") Instant pickupTime,
                               @Param("returnTime") Instant returnTime);
 
+    /**
+     * True if the pickup point has a PENDING_PAYMENT, CONFIRMED or ACTIVE booking whose
+     * return time is after {@code now}. Used by PickupPointService (#132) to prevent
+     * deactivating a pickup point with future bookings.
+     */
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.pickupPointId = :pickupPointId "
+            + "AND b.status IN (cat.udl.eps.softarch.demo.domain.Booking.Status.PENDING_PAYMENT, "
+            + "  cat.udl.eps.softarch.demo.domain.Booking.Status.CONFIRMED, "
+            + "  cat.udl.eps.softarch.demo.domain.Booking.Status.ACTIVE) "
+            + "AND b.returnTime > :now")
+    boolean existsFutureAtPickupPoint(@Param("pickupPointId") Long pickupPointId,
+                                      @Param("now") Instant now);
+
     // Internal lookups for services/tests (no authentication context): not exposed over REST
     @RestResource(exported = false)
     List<Booking> findAllByDriver(User driver);

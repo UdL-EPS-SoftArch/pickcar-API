@@ -3,6 +3,7 @@ package cat.udl.eps.softarch.demo.steps;
 import cat.udl.eps.softarch.demo.domain.Booking;
 import cat.udl.eps.softarch.demo.domain.Payment;
 import cat.udl.eps.softarch.demo.repository.BookingRepository;
+import cat.udl.eps.softarch.demo.repository.IncidentRepository;
 import cat.udl.eps.softarch.demo.repository.PaymentRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import cat.udl.eps.softarch.demo.service.PaymentGateway;
@@ -48,6 +49,7 @@ public class StripePaymentGatewayStepDefs {
     private final PaymentGateway applicationGateway;
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
+    private final IncidentRepository incidentRepository;
     private final UserRepository userRepository;
 
     private final MockRestServiceServer stripe;
@@ -58,10 +60,12 @@ public class StripePaymentGatewayStepDefs {
     private Exception error;
 
     public StripePaymentGatewayStepDefs(PaymentGateway applicationGateway, PaymentRepository paymentRepository,
-                                        BookingRepository bookingRepository, UserRepository userRepository) {
+                                        BookingRepository bookingRepository, IncidentRepository incidentRepository,
+                                        UserRepository userRepository) {
         this.applicationGateway = applicationGateway;
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
+        this.incidentRepository = incidentRepository;
         this.userRepository = userRepository;
         RestClient.Builder builder = RestClient.builder();
         this.stripe = MockRestServiceServer.bindTo(builder).build();
@@ -143,7 +147,7 @@ public class StripePaymentGatewayStepDefs {
 
     @When("The driver {string} pays {int} for their booking with {string} through Stripe")
     public void theDriverPaysThroughStripe(String email, int amountCents, String paymentMethodId) {
-        PaymentService service = new PaymentService(paymentRepository, bookingRepository, gateway);
+        PaymentService service = new PaymentService(paymentRepository, bookingRepository, incidentRepository, gateway);
         service.processPayment(bookingOf(email).getId(), amountCents, paymentMethodId, "key-84");
     }
 
