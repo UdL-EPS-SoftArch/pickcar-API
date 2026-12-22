@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -77,4 +78,14 @@ public interface IncidentRepository extends CrudRepository<Incident, Long>, Pagi
 
     @RestResource(exported = false)
     List<Incident> findAllByDescription(String description);
+
+    /** Whether the booking has incidents in any of the statuses, e.g. still OPEN or UNDER_REVIEW (#146). */
+    @RestResource(exported = false)
+    boolean existsByBookingAndStatusIn(Booking booking, Collection<Incident.Status> statuses);
+
+    /** Sum of the deductions from the deposit of the RESOLVED incidents of a booking, 0 if none (#146). */
+    @RestResource(exported = false)
+    @Query("SELECT COALESCE(SUM(i.deductionAmountCents), 0) FROM Incident i "
+            + "WHERE i.booking = :booking AND i.status = cat.udl.eps.softarch.demo.domain.Incident.Status.RESOLVED")
+    long sumResolvedDeductions(@Param("booking") Booking booking);
 }

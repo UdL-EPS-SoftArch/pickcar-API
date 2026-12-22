@@ -36,8 +36,9 @@ import java.util.Set;
  * inspection of each type.
  * <p>
  * A check-in moves the booking to ACTIVE, and a check-out moves it to COMPLETED and
- * releases its deposit hold (PaymentService#settleReturn, #106). Keeping the deposit
- * while an incident is open belongs to the Incident aggregate (#146), not yet implemented.
+ * settles its deposit hold (PaymentService#settleReturn, #106): the deposit is kept while
+ * an incident of the booking is OPEN or UNDER_REVIEW, and otherwise the deductions of its
+ * resolved incidents are captured and the rest released (#146).
  * {@link #compare} reports the differences between both inspections (#107).
  * <p>
  * Callers must be authenticated; a driver can only inspect their own bookings and an
