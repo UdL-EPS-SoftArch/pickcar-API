@@ -35,6 +35,9 @@ import java.util.Set;
  * applies the same rules to incidents reported or edited over REST, through
  * {@link #checkReportable} and {@link #checkCanSetEstimatedCost}.
  * <p>
+ * When the company (or an ADMIN on its behalf) reports an incident, the driver of the booking
+ * is emailed with its type, description and estimated cost (#148).
+ * <p>
  * The deposit of the booking is kept while any of its incidents is OPEN or UNDER_REVIEW (#146).
  * Resolving an incident records the ADMIN's decision, which is audited and emailed to the
  * driver and the company; the deductions of a booking must fit in its held deposit. Once the
@@ -56,16 +59,19 @@ public class IncidentService {
     private final UserRepository userRepository;
     private final PaymentService paymentService;
     private final IncidentResolutionEmailService emailService;
+    private final IncidentReportEmailService reportEmailService;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public IncidentService(IncidentRepository incidentRepository, BookingRepository bookingRepository,
                            UserRepository userRepository, PaymentService paymentService,
-                           IncidentResolutionEmailService emailService) {
+                           IncidentResolutionEmailService emailService,
+                           IncidentReportEmailService reportEmailService) {
         this.incidentRepository = incidentRepository;
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
         this.paymentService = paymentService;
         this.emailService = emailService;
+        this.reportEmailService = reportEmailService;
     }
 
     /**
@@ -88,7 +94,8 @@ public class IncidentService {
     }
 
     /**
-     * Reports an incident as the company owning the booked vehicle.
+     * Reports an incident as the company owning the booked vehicle, and emails the driver of
+     * the booking about it (#148).
      *
      * @param photos             optional storage paths of photos of the incident
      * @param estimatedCostCents optional estimated cost of the damage, in cents, positive
@@ -106,7 +113,13 @@ public class IncidentService {
         if (estimatedCostCents != null && estimatedCostCents <= 0) {
             throw new IllegalArgumentException("The estimated cost must be positive");
         }
-        return report(booking, type, description, photos, estimatedCostCents);
+        Incident incident = report(booking, type, description, photos, estimatedCostCents);
+        User driver = booking.getDriver();
+        if (driver != null && driver.getEmail() != null) {
+            reportEmailService.sendReportEmail(driver.getEmail(), booking.getId(), booking.getVehicle().getPlate(),
+                    incident.getType().name(), incident.getDescription(), incident.getEstimatedCostCents());
+        }
+        return incident;
     }
 
     /**
