@@ -117,6 +117,10 @@ public class VehicleEventHandler {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Invalid status transition: " + persistedStatus + " -> " + newStatus);
             }
+            // Same rule as FleetManagementService#retireVehicle (#139)
+            if (statusChanged && newStatus == Status.RETIRED) {
+                checkNoOpenBookings(vehicle.getId());
+            }
         }
 
         // A vehicle can only be available when the company itself has been approved.
@@ -149,6 +153,14 @@ public class VehicleEventHandler {
             fleetManagementService.validatePickupPoint(companyId, pickupPointId);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    private void checkNoOpenBookings(Long vehicleId) {
+        try {
+            fleetManagementService.requireNoOpenBookings(vehicleId);
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         }
     }
 

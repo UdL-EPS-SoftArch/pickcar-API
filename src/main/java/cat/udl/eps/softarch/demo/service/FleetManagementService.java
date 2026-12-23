@@ -4,6 +4,7 @@ import cat.udl.eps.softarch.demo.domain.Company;
 import cat.udl.eps.softarch.demo.domain.Document;
 import cat.udl.eps.softarch.demo.domain.PickupPoint;
 import cat.udl.eps.softarch.demo.domain.Vehicle;
+import cat.udl.eps.softarch.demo.repository.BookingRepository;
 import cat.udl.eps.softarch.demo.repository.CompanyRepository;
 import cat.udl.eps.softarch.demo.repository.DocumentRepository;
 import cat.udl.eps.softarch.demo.repository.PickupPointRepository;
@@ -20,6 +21,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -38,8 +40,9 @@ import java.util.Set;
  *   <li>Plates are unique regardless of case; they are stored trimmed and in upper case.</li>
  *   <li>Vehicle data must satisfy the {@link Vehicle} bean validation constraints.</li>
  *   <li>The pickup point of a vehicle must belong to the vehicle's company.</li>
+ *   <li>A vehicle with open bookings cannot be retired (#139).</li>
  * </ul>
- * The plate, pickup point and company status rules are also applied to
+ * The plate, pickup point, company status and open bookings rules are also applied to
  * {@code POST/PATCH /vehicles} by {@link cat.udl.eps.softarch.demo.handler.VehicleEventHandler}.
  * <p>
  * Errors follow the other services: AccessDeniedException when the caller cannot manage
@@ -55,6 +58,7 @@ public class FleetManagementService {
     private final CompanyRepository companyRepository;
     private final PickupPointRepository pickupPointRepository;
     private final DocumentRepository documentRepository;
+    private final BookingRepository bookingRepository;
     private final Validator validator;
 
     /**
@@ -142,13 +146,16 @@ public class FleetManagementService {
         return vehicleRepository.save(vehicle);
     }
 
-    /** Permanently withdraws an ACTIVE or PAUSED vehicle (→ RETIRED). */
+    /** Permanently withdraws an ACTIVE or PAUSED vehicle without open bookings (→ RETIRED). */
     @Transactional
     public Vehicle retireVehicle(Long vehicleId) {
         Vehicle vehicle = getManageableVehicle(vehicleId);
         if (vehicle.getStatus() != Vehicle.Status.ACTIVE && vehicle.getStatus() != Vehicle.Status.PAUSED) {
             throw new IllegalStateException("Only ACTIVE or PAUSED vehicles can be retired");
         }
+        // Same lock as BookingService#startBooking: no booking can start during this check
+        vehicleRepository.findByIdForUpdate(vehicleId);
+        requireNoOpenBookings(vehicleId);
         vehicle.setStatus(Vehicle.Status.RETIRED);
         return vehicleRepository.save(vehicle);
     }
@@ -237,6 +244,14 @@ public class FleetManagementService {
     public void requireApprovedToAddVehicles(Company company) {
         if (company.getStatus() != Company.Status.APPROVED) {
             throw new IllegalStateException("Only APPROVED companies can add vehicles");
+        }
+    }
+
+    /** @throws IllegalStateException if the vehicle still has a booking to serve */
+    @Transactional(readOnly = true)
+    public void requireNoOpenBookings(Long vehicleId) {
+        if (bookingRepository.existsOpenForVehicle(vehicleId, Instant.now())) {
+            throw new IllegalStateException("A vehicle with open bookings cannot be retired");
         }
     }
 
