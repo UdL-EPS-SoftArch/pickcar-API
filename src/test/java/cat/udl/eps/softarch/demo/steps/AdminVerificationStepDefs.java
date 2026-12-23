@@ -124,6 +124,18 @@ public class AdminVerificationStepDefs {
         review(() -> service.rejectCompany(id, reason));
     }
 
+    @When("I suspend the company with CIF {string}")
+    public void iSuspendTheCompany(String cif) {
+        Long id = companyId(cif);
+        review(() -> service.suspendCompany(id));
+    }
+
+    @When("I reinstate the company with CIF {string}")
+    public void iReinstateTheCompany(String cif) {
+        Long id = companyId(cif);
+        review(() -> service.reinstateCompany(id));
+    }
+
     @When("I approve the vehicle with plate {string}")
     public void iApproveTheVehicle(String plate) {
         Long id = vehicleId(plate);

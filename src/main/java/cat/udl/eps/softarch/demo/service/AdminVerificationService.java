@@ -17,7 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Admin review of drivers, companies and vehicles: only PENDING items can be
- * approved or rejected, and every rejection requires a reason.
+ * approved or rejected, and every rejection requires a reason. Approved companies
+ * can also be suspended and later reinstated.
  * All methods are transactional and restricted to ADMIN users.
  */
 @Service
@@ -83,6 +84,33 @@ public class AdminVerificationService {
         requireReason(reason);
         company.setStatus(Company.Status.REJECTED);
         company.setRejectionReason(reason);
+        return companyRepository.save(company);
+    }
+
+    /**
+     * Suspends an APPROVED company. Its vehicles leave the public catalogue (the search
+     * only lists vehicles of APPROVED companies) while its existing bookings are kept.
+     */
+    @Transactional
+    @Audited(action = "SUSPEND", entityType = "Company")
+    public Company suspendCompany(Long companyId) {
+        Company company = getCompany(companyId);
+        if (company.getStatus() != Company.Status.APPROVED) {
+            throw new IllegalStateException("Only APPROVED companies can be suspended");
+        }
+        company.setStatus(Company.Status.SUSPENDED);
+        return companyRepository.save(company);
+    }
+
+    /** Reinstates a SUSPENDED company, so its active vehicles are listed again. */
+    @Transactional
+    @Audited(action = "REINSTATE", entityType = "Company")
+    public Company reinstateCompany(Long companyId) {
+        Company company = getCompany(companyId);
+        if (company.getStatus() != Company.Status.SUSPENDED) {
+            throw new IllegalStateException("Only SUSPENDED companies can be reinstated");
+        }
+        company.setStatus(Company.Status.APPROVED);
         return companyRepository.save(company);
     }
 

@@ -3,11 +3,14 @@ package cat.udl.eps.softarch.demo.handler;
 import cat.udl.eps.softarch.demo.domain.Document;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.DocumentRepository;
+import org.springframework.data.rest.core.RepositoryConstraintViolationException;
 import org.springframework.data.rest.core.annotation.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.Errors;
 
 @Component
 @RepositoryEventHandler
@@ -20,23 +23,28 @@ public class DocumentEventHandler {
 
     @HandleBeforeCreate
     public void handleDocumentPreCreate(Document document) {
-        // File type validation
+        // File type and size (max 10 MB) validation, reported as 400 Bad Request
         String contentType = document.getContentType();
         if (contentType == null || !isAllowedContentType(contentType)) {
-            throw new IllegalArgumentException("Invalid file type: " + contentType);
+            reject(document, "contentType", "Invalid file type: " + contentType);
         }
-        
-        // File size validation (max 10 MB)
+
         Long fileSize = document.getFileSize();
         if (fileSize == null || fileSize > 10_485_760) { // 10 MB in bytes
-            throw new IllegalArgumentException("File size exceeds the maximum allowed size of 10 MB");
+            reject(document, "fileSize", "File size exceeds the maximum allowed size of 10 MB");
         }
-        
+
         User uploader = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         document.setUploadedBy(uploader);
         document.setStatus(Document.Status.UPLOADED);
     }
     
+    private static void reject(Document document, String field, String message) {
+        Errors errors = new BeanPropertyBindingResult(document, "document");
+        errors.rejectValue(field, "invalid", message);
+        throw new RepositoryConstraintViolationException(errors);
+    }
+
     private boolean isAllowedContentType(String contentType) {
         // Allow common image and PDF file types
         return contentType.equals("image/jpeg") ||
