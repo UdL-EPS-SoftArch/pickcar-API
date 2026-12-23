@@ -76,3 +76,34 @@ Feature: Manage Notification Preference
         When I delete the notification preference of "user@sample.app"
         Then The response code is 204
         And "user@sample.app" has 0 notification preferences
+
+    Scenario Outline: Mandatory notifications cannot be disabled
+        Given I login as "user@sample.app" with password "password"
+        When I set a preference to disable the "<type>" notifications by "EMAIL"
+        Then The response code is 409
+        And "user@sample.app" has 1 notification preferences
+
+        Examples:
+            | type              |
+            | BOOKING_CONFIRMED |
+            | BOOKING_CANCELLED |
+            | DEPOSIT_RELEASED  |
+            | INCIDENT_REPORTED |
+            | INCIDENT_RESOLVED |
+            | DRIVER_APPROVED   |
+            | DRIVER_REJECTED   |
+            | COMPANY_APPROVED  |
+            | VEHICLE_REJECTED  |
+
+    Scenario: An existing preference of a mandatory type cannot be disabled
+        Given "admin@sample.app" has the "BOOKING_CONFIRMED" notifications by "EMAIL" enabled
+        And I login as "admin@sample.app" with password "password"
+        When I disable the notification preference of "admin@sample.app"
+        Then The response code is 409
+        And "admin@sample.app" has a preference with "BOOKING_CONFIRMED" by "EMAIL" enabled
+
+    Scenario: A preference must state whether it is enabled
+        Given I login as "user@sample.app" with password "password"
+        When I set a preference for the "MARKETING" notifications by "EMAIL" without stating whether it is enabled
+        Then The response code is 400
+        And "user@sample.app" has 1 notification preferences

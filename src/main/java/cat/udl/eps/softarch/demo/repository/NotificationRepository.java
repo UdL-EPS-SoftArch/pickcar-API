@@ -1,6 +1,7 @@
 package cat.udl.eps.softarch.demo.repository;
 
 import cat.udl.eps.softarch.demo.domain.Notification;
+import cat.udl.eps.softarch.demo.domain.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -58,4 +59,7 @@ public interface NotificationRepository extends CrudRepository<Notification, Lon
 
     @RestResource(exported = false)
     List<Notification> findAllByTitle(String title);
+
+    @RestResource(exported = false)
+    List<Notification> findAllByUserOrderByCreatedAtDescIdDesc(User user);
 }
