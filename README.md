@@ -59,7 +59,6 @@ classDiagram
         role : Role
         status : UserStatus
         emailVerifiedAt : ZonedDateTime
-        notificationPreferences : JSON
         companyRole : CompanyRole
     }
 
@@ -171,9 +170,19 @@ classDiagram
     }
  
     class Notification {
-        viewed : Boolean
-        message : String
-        sentAt : ZonedDateTime
+        type : NotificationType
+        title : String
+        body : String
+        data : JSON
+        channel : NotificationChannel
+        readAt : Instant
+        createdAt : Instant
+    }
+ 
+    class NotificationPreference {
+        type : NotificationType
+        enabled : Boolean
+        channel : NotificationChannel
     }
  
     class AuditLog {
@@ -204,6 +213,7 @@ classDiagram
     User "1" --> "*" Incident : reportedBy
     User "0..1" --> "*" Incident : resolvedBy
     User "1" --> "*" Notification : notifications
+    User "1" --> "*" NotificationPreference : notificationPreferences
     User "1" --> "*" AuditLog : actor
 ```
  
@@ -212,7 +222,7 @@ Design decisions:
 - `User` carries `role` (`DRIVER`, `COMPANY_STAFF`, `ADMIN`) and, for company staff, `company` and `companyRole`.
 - `Booking` holds the price snapshot and the cancellation data in the same table.
 - `Incident` includes the dispute (resolution, deposit deduction, resolver).
-- Vehicle photos, extras and notification preferences are stored as JSON.
+- Vehicle photos, extras and notification data are stored as JSON.
 - Amounts are stored in cents and enums are persisted as strings.
 - Sensitive data (`passwordHash`, `iban`, `licenseNumber`, uploaded files) is protected; tokens are stored only as hashes.
 - Overlapping bookings are prevented with a transaction and a pessimistic lock on the vehicle (`@Lock(PESSIMISTIC_WRITE)`), plus `@Version` on `Booking`.
