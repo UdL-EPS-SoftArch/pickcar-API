@@ -95,6 +95,20 @@ public interface BookingRepository extends CrudRepository<Booking, Long>, Paging
     boolean existsFutureAtPickupPoint(@Param("pickupPointId") Long pickupPointId,
                                       @Param("now") Instant now);
 
+    /**
+     * True if the vehicle still has to serve a booking: PENDING_PAYMENT or CONFIRMED whose
+     * return time is after {@code now}, or ACTIVE (even if overdue: the driver still has the
+     * vehicle). Used by FleetManagementService (#139) to prevent retiring it.
+     */
+    @RestResource(exported = false)
+    @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.vehicle.id = :vehicleId "
+            + "AND (b.status = cat.udl.eps.softarch.demo.domain.Booking.Status.ACTIVE "
+            + "OR (b.status IN (cat.udl.eps.softarch.demo.domain.Booking.Status.PENDING_PAYMENT, "
+            + "  cat.udl.eps.softarch.demo.domain.Booking.Status.CONFIRMED) "
+            + "AND b.returnTime > :now))")
+    boolean existsOpenForVehicle(@Param("vehicleId") Long vehicleId,
+                                 @Param("now") Instant now);
+
     // Internal lookups for services/tests (no authentication context): not exposed over REST
     @RestResource(exported = false)
     List<Booking> findAllByDriver(User driver);
