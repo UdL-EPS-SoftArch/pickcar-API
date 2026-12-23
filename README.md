@@ -223,6 +223,7 @@ Design decisions:
 - `Booking` holds the price snapshot and the cancellation data in the same table.
 - `Incident` includes the dispute (resolution, deposit deduction, resolver).
 - Vehicle photos, extras and notification data are stored as JSON.
+- Every notification type is enabled by default except `MARKETING`. Mandatory types (bookings confirmed or cancelled, deposits, incidents and verification results) are always sent and cannot be disabled.
 - Amounts are stored in cents and enums are persisted as strings.
 - Sensitive data (`passwordHash`, `iban`, `licenseNumber`, uploaded files) is protected; tokens are stored only as hashes.
 - Overlapping bookings are prevented with a transaction and a pessimistic lock on the vehicle (`@Lock(PESSIMISTIC_WRITE)`), plus `@Version` on `Booking`.

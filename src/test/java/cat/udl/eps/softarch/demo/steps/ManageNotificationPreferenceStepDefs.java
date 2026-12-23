@@ -59,10 +59,21 @@ public class ManageNotificationPreferenceStepDefs {
 
     @Given("{string} has the {string} notifications by {string} enabled")
     public void hasTheNotificationsEnabled(String email, String type, String channel) {
+        savePreference(email, type, channel, true);
+    }
+
+    // Saved directly, so it can also disable a mandatory type
+    @Given("{string} has the {string} notifications by {string} disabled")
+    public void hasTheNotificationsDisabled(String email, String type, String channel) {
+        savePreference(email, type, channel, false);
+    }
+
+    private void savePreference(String email, String type, String channel, boolean enabled) {
         NotificationPreference preference = new NotificationPreference();
         preference.setUser(userRepository.findByEmail(email).orElseThrow());
         preference.setType(Notification.Type.valueOf(type));
         preference.setChannel(Notification.Channel.valueOf(channel));
+        preference.setEnabled(enabled);
         preferenceRepository.save(preference);
     }
 
@@ -76,6 +87,11 @@ public class ManageNotificationPreferenceStepDefs {
         Map<String, Object> preference = new HashMap<>(Map.of("type", type, "channel", channel, "enabled", false));
         preference.put("user", userRepository.findByEmail(email).orElseThrow().getUri());
         createPreference(preference);
+    }
+
+    @When("I set a preference for the {string} notifications by {string} without stating whether it is enabled")
+    public void iSetAPreferenceWithoutEnabled(String type, String channel) throws Throwable {
+        createPreference(Map.of("type", type, "channel", channel));
     }
 
     @When("I list the notification preferences")
@@ -118,10 +134,19 @@ public class ManageNotificationPreferenceStepDefs {
 
     @And("{string} has a preference with {string} by {string} disabled")
     public void hasAPreferenceDisabled(String email, String type, String channel) {
-        assertTrue(preferencesOf(email).stream().anyMatch(preference ->
+        assertTrue(hasPreference(email, type, channel, false));
+    }
+
+    @And("{string} has a preference with {string} by {string} enabled")
+    public void hasAPreferenceEnabled(String email, String type, String channel) {
+        assertTrue(hasPreference(email, type, channel, true));
+    }
+
+    private boolean hasPreference(String email, String type, String channel, boolean enabled) {
+        return preferencesOf(email).stream().anyMatch(preference ->
                 preference.getType() == Notification.Type.valueOf(type)
                 && preference.getChannel() == Notification.Channel.valueOf(channel)
-                && !preference.getEnabled()));
+                && preference.getEnabled() == enabled);
     }
 
     @And("{string} has {int} notification preferences")

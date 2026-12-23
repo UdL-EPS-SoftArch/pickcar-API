@@ -25,9 +25,21 @@ import java.time.Instant;
 public class Notification extends UriEntity<Long> {
 
     public enum Type {
-        BOOKING_CONFIRMED, REMINDER_24H, RETURN_NOTICE, DEPOSIT_RELEASED, INCIDENT_RESOLVED,
-        BOOKING_CANCELLED, DRIVER_APPROVED, DRIVER_REJECTED, COMPANY_APPROVED, VEHICLE_REJECTED,
-        INCIDENT_REPORTED, BOOKING_RECEIVED
+        BOOKING_CONFIRMED(true), REMINDER_24H(false), RETURN_NOTICE(false), DEPOSIT_RELEASED(true),
+        INCIDENT_RESOLVED(true), BOOKING_CANCELLED(true), DRIVER_APPROVED(true), DRIVER_REJECTED(true),
+        COMPANY_APPROVED(true), VEHICLE_REJECTED(true), INCIDENT_REPORTED(true), BOOKING_RECEIVED(false),
+        MARKETING(false);
+
+        private final boolean mandatory;
+
+        Type(boolean mandatory) {
+            this.mandatory = mandatory;
+        }
+
+        /** Mandatory notifications are always sent: users cannot disable them. */
+        public boolean isMandatory() {
+            return mandatory;
+        }
     }
 
     public enum Channel {

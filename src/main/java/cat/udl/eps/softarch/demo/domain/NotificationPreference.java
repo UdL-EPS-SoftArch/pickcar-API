@@ -30,8 +30,9 @@ public class NotificationPreference extends UriEntity<Long> {
     @Enumerated(EnumType.STRING)
     private Notification.Type type;
 
+    // No default: MARKETING must not be enabled just because the client left it out
     @NotNull
-    private Boolean enabled = true;
+    private Boolean enabled;
 
     @NotNull
     @Enumerated(EnumType.STRING)
