@@ -227,6 +227,15 @@ Design decisions:
 - Sensitive data (`passwordHash`, `iban`, `licenseNumber`, uploaded files) is protected; tokens are stored only as hashes.
 - Overlapping bookings are prevented with a transaction and a pessimistic lock on the vehicle (`@Lock(PESSIMISTIC_WRITE)`), plus `@Version` on `Booking`.
 
+## Authentication
+
+`POST /login` with `{"email": "...", "password": "..."}` returns `{"token": "...", "tokenType": "Bearer", "expiresIn": 3600}`. Send the token in the `Authorization: Bearer <token>` header of the following requests. HTTP Basic is also accepted.
+
+| Variable         | Default    | Meaning                                                                              |
+|------------------|------------|--------------------------------------------------------------------------------------|
+| `JWT_SECRET`     | random key | Signing key, at least 32 bytes. Without it, tokens stop working when the app restarts |
+| `JWT_EXPIRATION` | `1h`       | Lifetime of the tokens                                                               |
+
 ## Features
  
 The behaviour of the platform is defined in Cucumber feature files:

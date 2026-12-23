@@ -12,6 +12,10 @@ app:
 
 # Payment provider: "simulated" (default, no real money) or "stripe" (needs STRIPE_SECRET_KEY)
 pickcar:
+  # Access tokens issued by POST /login. Without a secret (32+ bytes) a random key is used until restart
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration: ${JWT_EXPIRATION:1h}
   payments:
     provider: ${PAYMENT_PROVIDER:simulated}
     stripe:
