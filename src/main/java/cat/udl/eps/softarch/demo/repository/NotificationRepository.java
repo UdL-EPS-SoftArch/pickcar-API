@@ -1,0 +1,61 @@
+package cat.udl.eps.softarch.demo.repository;
+
+import cat.udl.eps.softarch.demo.domain.Notification;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.CrudRepository;
+import org.springframework.data.repository.PagingAndSortingRepository;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.rest.core.annotation.RepositoryRestResource;
+import org.springframework.data.rest.core.annotation.RestResource;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Notifications are visible to their recipient and to ADMINs. Only ADMINs can create them over
+ * REST, and recipients can only mark them as read (see NotificationEventHandler). DELETE is not
+ * exported.
+ */
+@RepositoryRestResource
+public interface NotificationRepository extends CrudRepository<Notification, Long>, PagingAndSortingRepository<Notification, Long> {
+
+    String OWNERSHIP_CLAUSE =
+        "n.user.email = ?#{authentication.name} " +
+        "OR ?#{hasRole('ADMIN')} = true";
+
+    @Override
+    @Query("SELECT n FROM Notification n WHERE " + OWNERSHIP_CLAUSE)
+    Page<Notification> findAll(Pageable pageable);
+
+    @Override
+    @RestResource(exported = false)
+    @Query("SELECT n FROM Notification n WHERE " + OWNERSHIP_CLAUSE)
+    List<Notification> findAll(Sort sort);
+
+    @Override
+    @RestResource(exported = false)
+    @Query("SELECT n FROM Notification n WHERE " + OWNERSHIP_CLAUSE)
+    List<Notification> findAll();
+
+    @Override
+    @Query("SELECT n FROM Notification n WHERE n.id = :id AND (" + OWNERSHIP_CLAUSE + ")")
+    Optional<Notification> findById(@Param("id") Long id);
+
+    @Override
+    @RestResource(exported = false)
+    void deleteById(Long id);
+
+    @Override
+    @RestResource(exported = false)
+    void delete(Notification notification);
+
+    // Internal lookups for services and tests (no authentication context): not exposed over REST
+    @RestResource(exported = false)
+    Optional<Notification> findOneById(Long id);
+
+    @RestResource(exported = false)
+    List<Notification> findAllByTitle(String title);
+}
