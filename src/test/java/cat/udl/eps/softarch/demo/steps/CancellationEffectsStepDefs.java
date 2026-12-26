@@ -28,10 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class CancellationEffectsStepDefs {
 
-    /** Emails are sent asynchronously: how long to wait for one, and to be sure none comes. */
-    private static final long EMAIL_TIMEOUT_MS = 5000;
-    private static final long NO_EMAIL_WAIT_MS = 1000;
-
     private final BookingServiceStepDefs bookingServiceStepDefs;
     private final CompanyCancellationService companyCancellationService;
     private final AuditLogRepository auditLogRepository;
@@ -98,11 +94,7 @@ public class CancellationEffectsStepDefs {
     }
 
     @And("The driver {string} receives a cancellation email containing {string}")
-    public void theDriverReceivesACancellationEmailContaining(String driverEmail, String text) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + EMAIL_TIMEOUT_MS;
-        while (cancellationEmails(driverEmail).isEmpty() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(50);
-        }
+    public void theDriverReceivesACancellationEmailContaining(String driverEmail, String text) {
         List<SentEmail> emails = cancellationEmails(driverEmail);
         assertFalse(emails.isEmpty(), () -> "Expected a cancellation email to " + driverEmail
                 + ", sent " + mailSender.getSent());
@@ -111,8 +103,7 @@ public class CancellationEffectsStepDefs {
     }
 
     @And("The driver {string} receives no cancellation email")
-    public void theDriverReceivesNoCancellationEmail(String driverEmail) throws InterruptedException {
-        Thread.sleep(NO_EMAIL_WAIT_MS);
+    public void theDriverReceivesNoCancellationEmail(String driverEmail) {
         List<SentEmail> emails = cancellationEmails(driverEmail);
         assertTrue(emails.isEmpty(), () -> "No cancellation email expected, sent " + emails);
     }

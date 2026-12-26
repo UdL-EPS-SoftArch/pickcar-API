@@ -49,8 +49,7 @@ public class RegisterStepDefs {
 
   @And("I can login with email {string} and password {string}")
   public void iCanLoginWithEmailAndPassword(String email, String password) throws Throwable {
-    AuthenticationStepDefs.currentUsername = email;
-    AuthenticationStepDefs.currentPassword = password;
+    AuthenticationStepDefs.setCredentials(email, password);
 
     stepDefs.result = stepDefs.mockMvc.perform(
         get("/identity")
@@ -62,8 +61,7 @@ public class RegisterStepDefs {
 
   @And("I cannot login with email {string} and password {string}")
   public void iCannotLoginWithEmailAndPassword(String email, String password) throws Throwable {
-    AuthenticationStepDefs.currentUsername = email;
-    AuthenticationStepDefs.currentPassword = password;
+    AuthenticationStepDefs.setCredentials(email, password);
 
     stepDefs.result = stepDefs.mockMvc.perform(
         get("/identity")

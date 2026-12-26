@@ -29,9 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class IncidentDepositStepDefs {
 
-    /** Emails are sent asynchronously: how long to wait for one. */
-    private static final long EMAIL_TIMEOUT_MS = 5000;
-
     private final BookingServiceStepDefs bookingServiceStepDefs;
     private final IncidentService incidentService;
     private final IncidentRepository incidentRepository;
@@ -81,12 +78,8 @@ public class IncidentDepositStepDefs {
     }
 
     @And("{string} receives an incident resolution email for the booking of driver {string} containing {string}")
-    public void receivesAResolutionEmail(String to, String driverEmail, String text) throws InterruptedException {
+    public void receivesAResolutionEmail(String to, String driverEmail, String text) {
         String prefix = IncidentResolutionEmailService.subjectPrefix(bookingOf(driverEmail).getId());
-        long deadline = System.currentTimeMillis() + EMAIL_TIMEOUT_MS;
-        while (resolutionEmails(to, prefix).isEmpty() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(50);
-        }
         List<SentEmail> emails = resolutionEmails(to, prefix);
         assertFalse(emails.isEmpty(), () -> "Expected an incident resolution email to " + to
                 + ", sent " + mailSender.getSent());

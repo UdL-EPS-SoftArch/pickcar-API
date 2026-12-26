@@ -30,7 +30,13 @@ This skill guides AI agents to implement clean, concise Cucumber step definition
    - Set Content-Type and Accept headers (`MediaType.APPLICATION_JSON`).
    - Store output in `stepDefs.result`.
 
-3. **Step Definition Template**:
+3. **Scenarios Run in Parallel**:
+   - All scenarios share one Spring context, and each one has its own database (`ScenarioContext`). Do NOT use `@DirtiesContext`.
+   - Do NOT keep scenario state in `static` fields or in shared beans; use instance fields of the step class.
+   - Do NOT `Thread.sleep` for emails: `RecordingMailSender.getSent()` already waits for the `@Async` tasks of the scenario.
+   - To debug sequentially: `mvn test -Dtest=CucumberTest -Dcucumber.execution.parallel.enabled=false`.
+
+4. **Step Definition Template**:
    ```java
    @Given("There is a <entity> with name {string} owned by {string}")
    public void thereIsAnEntity(String name, String ownerUsername) {
