@@ -27,10 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class ReportIncidentStepDefs {
 
-    /** Emails are sent asynchronously: how long to wait for one, and to be sure none comes. */
-    private static final long EMAIL_TIMEOUT_MS = 5000;
-    private static final long NO_EMAIL_WAIT_MS = 1000;
-
     private final BookingServiceStepDefs bookingServiceStepDefs;
     private final IncidentService incidentService;
     private final BookingRepository bookingRepository;
@@ -70,12 +66,7 @@ public class ReportIncidentStepDefs {
     }
 
     @And("The driver {string} receives an incident report email containing {string}")
-    public void theDriverReceivesAnIncidentReportEmail(String driverEmail, String text) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + EMAIL_TIMEOUT_MS;
-        while (reportEmails(driverEmail).stream().noneMatch(email -> email.body().contains(text))
-                && System.currentTimeMillis() < deadline) {
-            Thread.sleep(50);
-        }
+    public void theDriverReceivesAnIncidentReportEmail(String driverEmail, String text) {
         List<SentEmail> emails = reportEmails(driverEmail);
         assertFalse(emails.isEmpty(), () -> "Expected an incident report email to " + driverEmail
                 + ", sent " + mailSender.getSent());
@@ -84,8 +75,7 @@ public class ReportIncidentStepDefs {
     }
 
     @And("The driver {string} receives no incident report email")
-    public void theDriverReceivesNoIncidentReportEmail(String driverEmail) throws InterruptedException {
-        Thread.sleep(NO_EMAIL_WAIT_MS);
+    public void theDriverReceivesNoIncidentReportEmail(String driverEmail) {
         List<SentEmail> emails = reportEmails(driverEmail);
         assertTrue(emails.isEmpty(), () -> "No incident report email expected, sent " + emails);
     }

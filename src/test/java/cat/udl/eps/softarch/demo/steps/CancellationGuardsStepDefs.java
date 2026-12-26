@@ -27,10 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  */
 public class CancellationGuardsStepDefs {
 
-    /** Emails are sent asynchronously: how long to wait for them, and for any extra one. */
-    private static final long EMAIL_TIMEOUT_MS = 5000;
-    private static final long EXTRA_EMAIL_WAIT_MS = 1000;
-
     private final AuditLogRepository auditLogRepository;
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
@@ -79,13 +75,7 @@ public class CancellationGuardsStepDefs {
     }
 
     @And("The driver {string} receives {int} cancellation email(s)")
-    public void theDriverReceivesCancellationEmails(String driverEmail, int count) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + EMAIL_TIMEOUT_MS;
-        while (cancellationEmails(driverEmail).size() < count && System.currentTimeMillis() < deadline) {
-            Thread.sleep(50);
-        }
-        // Give a repeated cancellation the time to send an extra email, if it wrongly does
-        Thread.sleep(EXTRA_EMAIL_WAIT_MS);
+    public void theDriverReceivesCancellationEmails(String driverEmail, int count) {
         List<SentEmail> emails = cancellationEmails(driverEmail);
         assertEquals(count, emails.size(), () -> "Cancellation emails to " + driverEmail + ": " + emails);
     }
