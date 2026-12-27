@@ -38,6 +38,7 @@ Feature: Payment status webhooks
     When Stripe sends the event "payment_intent.canceled" for the object "pi_hold_1"
     Then The response code is 200
     And The payment with transaction "pi_hold_1:canceled" has status "SUCCEEDED"
+    And "driver@sample.app" has received "DEPOSIT_RELEASED" by "EMAIL, PUSH"
     And The payment with transaction "pi_hold_1" has status "SUCCEEDED"
 
   Scenario Outline: A refund settled by Stripe gets its final status
