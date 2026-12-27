@@ -11,10 +11,12 @@ logging:
                 hikari: warn
         root: warn
 
-# Scenarios run the booking expiry job explicitly; keep the scheduler out of their way
+# Scenarios run the scheduled jobs explicitly; keep the scheduler out of their way
 pickcar:
   booking:
     expiry-check-ms: 3600000
+  notifications:
+    check-ms: 3600000
   # Secret the webhook scenarios sign their Stripe events with
   payments:
     stripe:

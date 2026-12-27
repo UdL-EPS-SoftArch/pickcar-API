@@ -19,7 +19,8 @@ import java.util.Optional;
  * Providers may deliver an event more than once and in any order, so an update is
  * ignored when the payment already has a final status: a succeeded charge, hold, capture
  * or release cannot fail afterwards, and a failed refund cannot succeed. A refund recorded
- * as SUCCEEDED while still pending at the provider can still fail. Every change is audited.
+ * as SUCCEEDED while still pending at the provider can still fail. Every change is audited,
+ * and the driver is notified when the release of their deposit succeeds (#158).
  * <p>
  * Webhooks are system operations: they run without an authenticated user, authenticated
  * by the provider's signature instead.
@@ -41,10 +42,13 @@ public class PaymentWebhookService {
 
     private final PaymentRepository paymentRepository;
     private final AuditService auditService;
+    private final EventNotificationService eventNotificationService;
 
-    public PaymentWebhookService(PaymentRepository paymentRepository, AuditService auditService) {
+    public PaymentWebhookService(PaymentRepository paymentRepository, AuditService auditService,
+                                 EventNotificationService eventNotificationService) {
         this.paymentRepository = paymentRepository;
         this.auditService = auditService;
+        this.eventNotificationService = eventNotificationService;
     }
 
     /**
@@ -77,6 +81,9 @@ public class PaymentWebhookService {
         payment.setStatus(status);
         paymentRepository.save(payment);
         auditService.logStatusChange("Payment", payment.getId(), previous, status);
+        if (payment.getType() == Type.DEPOSIT_RELEASE && status == Status.SUCCEEDED) {
+            eventNotificationService.depositReleased(payment.getBooking(), payment.getAmountCents());
+        }
         return Outcome.UPDATED;
     }
 

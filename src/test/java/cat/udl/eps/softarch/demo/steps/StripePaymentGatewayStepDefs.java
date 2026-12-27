@@ -6,6 +6,7 @@ import cat.udl.eps.softarch.demo.repository.BookingRepository;
 import cat.udl.eps.softarch.demo.repository.IncidentRepository;
 import cat.udl.eps.softarch.demo.repository.PaymentRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
+import cat.udl.eps.softarch.demo.service.EventNotificationService;
 import cat.udl.eps.softarch.demo.service.PaymentGateway;
 import cat.udl.eps.softarch.demo.service.PaymentService;
 import cat.udl.eps.softarch.demo.service.SimulatedPaymentGateway;
@@ -51,6 +52,7 @@ public class StripePaymentGatewayStepDefs {
     private final BookingRepository bookingRepository;
     private final IncidentRepository incidentRepository;
     private final UserRepository userRepository;
+    private final EventNotificationService eventNotificationService;
 
     private final MockRestServiceServer stripe;
     private final StripePaymentGateway gateway;
@@ -61,12 +63,14 @@ public class StripePaymentGatewayStepDefs {
 
     public StripePaymentGatewayStepDefs(PaymentGateway applicationGateway, PaymentRepository paymentRepository,
                                         BookingRepository bookingRepository, IncidentRepository incidentRepository,
-                                        UserRepository userRepository) {
+                                        UserRepository userRepository,
+                                        EventNotificationService eventNotificationService) {
         this.applicationGateway = applicationGateway;
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
         this.incidentRepository = incidentRepository;
         this.userRepository = userRepository;
+        this.eventNotificationService = eventNotificationService;
         RestClient.Builder builder = RestClient.builder();
         this.stripe = MockRestServiceServer.bindTo(builder).build();
         this.gateway = new StripePaymentGateway(builder, SECRET_KEY, "eur");
@@ -147,7 +151,8 @@ public class StripePaymentGatewayStepDefs {
 
     @When("The driver {string} pays {int} for their booking with {string} through Stripe")
     public void theDriverPaysThroughStripe(String email, int amountCents, String paymentMethodId) {
-        PaymentService service = new PaymentService(paymentRepository, bookingRepository, incidentRepository, gateway);
+        PaymentService service = new PaymentService(paymentRepository, bookingRepository, incidentRepository, gateway,
+                eventNotificationService);
         service.processPayment(bookingOf(email).getId(), amountCents, paymentMethodId, "key-84");
     }
 

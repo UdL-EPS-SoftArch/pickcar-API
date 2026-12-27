@@ -53,13 +53,16 @@ public class PaymentService {
     private final BookingRepository bookingRepository;
     private final IncidentRepository incidentRepository;
     private final PaymentGateway paymentGateway;
+    private final EventNotificationService eventNotificationService;
 
     public PaymentService(PaymentRepository paymentRepository, BookingRepository bookingRepository,
-                          IncidentRepository incidentRepository, PaymentGateway paymentGateway) {
+                          IncidentRepository incidentRepository, PaymentGateway paymentGateway,
+                          EventNotificationService eventNotificationService) {
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
         this.incidentRepository = incidentRepository;
         this.paymentGateway = paymentGateway;
+        this.eventNotificationService = eventNotificationService;
     }
 
     /**
@@ -184,7 +187,7 @@ public class PaymentService {
         }
 
         PaymentGateway.Result result = paymentGateway.release(hold.getProviderTransactionId());
-        return paymentRepository.save(record(booking, Type.DEPOSIT_RELEASE, hold.getAmountCents(), result));
+        return recordRelease(booking, hold.getAmountCents(), result);
     }
 
     /**
@@ -322,8 +325,7 @@ public class PaymentService {
         if (result.succeeded() && captureCents < heldCents) {
             String holdId = hold.get().getProviderTransactionId();
             PaymentGateway.Result remainder = new PaymentGateway.Result(true, holdId == null ? null : holdId + ":remainder");
-            created.add(paymentRepository.save(
-                    record(booking, Type.DEPOSIT_RELEASE, heldCents - captureCents, remainder)));
+            created.add(recordRelease(booking, heldCents - captureCents, remainder));
         }
         return created;
     }
@@ -340,8 +342,16 @@ public class PaymentService {
             return Optional.empty();
         }
         PaymentGateway.Result result = paymentGateway.release(hold.get().getProviderTransactionId());
-        return Optional.of(paymentRepository.save(
-                record(booking, Type.DEPOSIT_RELEASE, hold.get().getAmountCents(), result)));
+        return Optional.of(recordRelease(booking, hold.get().getAmountCents(), result));
+    }
+
+    /** Stores a release of the deposit and, if it succeeded, notifies the driver (#158). */
+    private Payment recordRelease(Booking booking, int amountCents, PaymentGateway.Result result) {
+        Payment release = paymentRepository.save(record(booking, Type.DEPOSIT_RELEASE, amountCents, result));
+        if (release.getStatus() == Status.SUCCEEDED) {
+            eventNotificationService.depositReleased(booking, amountCents);
+        }
+        return release;
     }
 
     private static Payment record(Booking booking, Type type, int amountCents, PaymentGateway.Result result) {

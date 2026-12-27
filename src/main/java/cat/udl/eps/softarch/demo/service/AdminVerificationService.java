@@ -18,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Admin review of drivers, companies and vehicles: only PENDING items can be
  * approved or rejected, and every rejection requires a reason. Approved companies
- * can also be suspended and later reinstated.
+ * can also be suspended and later reinstated. The driver or the company is notified of the
+ * result (#158), except for the types without a notification (company rejected, vehicle approved).
  * All methods are transactional and restricted to ADMIN users.
  */
 @Service
@@ -32,6 +33,7 @@ public class AdminVerificationService {
     private final CompanyRepository companyRepository;
     private final VehicleRepository vehicleRepository;
     private final DocumentRepository documentRepository;
+    private final EventNotificationService eventNotificationService;
 
     /**
      * Approves a PENDING driver profile.
@@ -49,7 +51,9 @@ public class AdminVerificationService {
         }
         profile.setVerificationStatus(DriverProfile.VerificationStatus.APPROVED);
         profile.setRejectionReason(null);
-        return driverProfileRepository.save(profile);
+        DriverProfile approved = driverProfileRepository.save(profile);
+        eventNotificationService.driverApproved(approved);
+        return approved;
     }
 
     /** Rejects a PENDING driver profile with the given reason. */
@@ -61,7 +65,9 @@ public class AdminVerificationService {
         requireReason(reason);
         profile.setVerificationStatus(DriverProfile.VerificationStatus.REJECTED);
         profile.setRejectionReason(reason);
-        return driverProfileRepository.save(profile);
+        DriverProfile rejected = driverProfileRepository.save(profile);
+        eventNotificationService.driverRejected(rejected);
+        return rejected;
     }
 
     /** Approves a PENDING company. */
@@ -72,7 +78,9 @@ public class AdminVerificationService {
         requirePending(company.getStatus() == Company.Status.PENDING, "companies");
         company.setStatus(Company.Status.APPROVED);
         company.setRejectionReason(null);
-        return companyRepository.save(company);
+        Company approved = companyRepository.save(company);
+        eventNotificationService.companyApproved(approved);
+        return approved;
     }
 
     /** Rejects a PENDING company with the given reason. */
@@ -133,7 +141,7 @@ public class AdminVerificationService {
 
     /**
      * Rejects a PENDING vehicle. The reason is required but, as Vehicle has no
-     * rejection reason field, it is not persisted.
+     * rejection reason field, it is only kept in the notification to the company.
      */
     @Transactional
     @Audited(action = "REJECT", entityType = "Vehicle")
@@ -142,7 +150,9 @@ public class AdminVerificationService {
         requirePending(vehicle.getStatus() == Vehicle.Status.PENDING, "vehicles");
         requireReason(reason);
         vehicle.setStatus(Vehicle.Status.REJECTED);
-        return vehicleRepository.save(vehicle);
+        Vehicle rejected = vehicleRepository.save(vehicle);
+        eventNotificationService.vehicleRejected(rejected, reason);
+        return rejected;
     }
 
     /** A licence side is uploaded when it references a Document linked to the profile. */
