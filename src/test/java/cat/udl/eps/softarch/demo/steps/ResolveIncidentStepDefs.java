@@ -29,10 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 public class ResolveIncidentStepDefs {
 
-    /** Emails are sent asynchronously: how long to wait for them, and to be sure no more come. */
-    private static final long EMAIL_TIMEOUT_MS = 5000;
-    private static final long NO_EMAIL_WAIT_MS = 1000;
-
     private final BookingServiceStepDefs bookingServiceStepDefs;
     private final IncidentService incidentService;
     private final IncidentRepository incidentRepository;
@@ -97,14 +93,9 @@ public class ResolveIncidentStepDefs {
     }
 
     @And("{string} has received {int} incident resolution emails for the booking of driver {string}")
-    public void hasReceivedResolutionEmails(String to, int count, String driverEmail) throws InterruptedException {
+    public void hasReceivedResolutionEmails(String to, int count, String driverEmail) {
         String subject = IncidentResolutionEmailService.subject(
                 bookingOf(driverEmail).getId(), incidentOf(driverEmail).getId());
-        long deadline = System.currentTimeMillis() + EMAIL_TIMEOUT_MS;
-        while (resolutionEmails(to, subject) < count && System.currentTimeMillis() < deadline) {
-            Thread.sleep(50);
-        }
-        Thread.sleep(NO_EMAIL_WAIT_MS);
         assertEquals(count, resolutionEmails(to, subject), () -> "Unexpected resolution emails, sent "
                 + mailSender.getSent());
     }

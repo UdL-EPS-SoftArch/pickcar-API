@@ -12,19 +12,28 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 public class AuthenticationStepDefs {
 
-    public static String currentUsername;
-    public static String currentPassword;
+    // Per thread, as scenarios run in parallel
+    private static final ThreadLocal<String> CURRENT_USERNAME = new ThreadLocal<>();
+    private static final ThreadLocal<String> CURRENT_PASSWORD = new ThreadLocal<>();
 
     @Before
     public void setup() {
         // Clear authentication credentials at the start of every test.
-        AuthenticationStepDefs.currentPassword = "";
-        AuthenticationStepDefs.currentUsername = "";
+        setCredentials("", "");
         SecurityContextHolder.clearContext();
     }
 
     static RequestPostProcessor authenticate() {
-        return currentUsername!=null ? httpBasic(currentUsername, currentPassword) : anonymous();
+        return currentUsername() != null ? httpBasic(currentUsername(), CURRENT_PASSWORD.get()) : anonymous();
+    }
+
+    static String currentUsername() {
+        return CURRENT_USERNAME.get();
+    }
+
+    static void setCredentials(String username, String password) {
+        CURRENT_USERNAME.set(username);
+        CURRENT_PASSWORD.set(password);
     }
 
     @Given("I am authenticated as an ADMIN")
@@ -60,12 +69,11 @@ public class AuthenticationStepDefs {
 
     @Given("^I login as \"([^\"]*)\" with password \"([^\"]*)\"$")
     public void iLoginAsWithPassword(String username, String password) {
-        AuthenticationStepDefs.currentUsername = username;
-        AuthenticationStepDefs.currentPassword = password;
+        setCredentials(username, password);
     }
 
     @Given("^I'm not logged in$")
     public void iMNotLoggedIn() {
-        currentUsername = currentPassword = null;
+        setCredentials(null, null);
     }
 }

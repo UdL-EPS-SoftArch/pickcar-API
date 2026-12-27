@@ -15,7 +15,6 @@ import io.cucumber.spring.CucumberContextConfiguration;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootContextLoader;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
@@ -29,7 +28,6 @@ import org.springframework.web.context.WebApplicationContext;
 	classes = {DemoApplication.class},
 	loader = SpringBootContextLoader.class
 )
-@DirtiesContext
 @ExtendWith(SpringExtension.class)
 @WebAppConfiguration
 @ActiveProfiles("test")

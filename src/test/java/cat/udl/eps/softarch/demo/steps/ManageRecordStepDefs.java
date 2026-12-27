@@ -186,7 +186,7 @@ public class ManageRecordStepDefs {
     @When("I set myself as owner of the record with name {string}")
     public void iSetMyselfAsOwnerOfRecord(String name) throws Throwable {
         Record record = recordRepository.findByName(name).stream().findFirst().orElseThrow();
-        User me = userRepository.findByEmail(AuthenticationStepDefs.currentUsername).orElseThrow();
+        User me = userRepository.findByEmail(AuthenticationStepDefs.currentUsername()).orElseThrow();
         stepDefs.result = stepDefs.mockMvc.perform(
                 patch(record.getUri())
                     .contentType(MediaType.APPLICATION_JSON)
