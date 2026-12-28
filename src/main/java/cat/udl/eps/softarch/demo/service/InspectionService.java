@@ -38,7 +38,8 @@ import java.util.Set;
  * A check-in moves the booking to ACTIVE, and a check-out moves it to COMPLETED and
  * settles its deposit hold (PaymentService#settleReturn, #106): the deposit is kept while
  * an incident of the booking is OPEN or UNDER_REVIEW, and otherwise the deductions of its
- * resolved incidents are captured and the rest released (#146).
+ * resolved incidents are captured and the rest released (#146). The driver is notified if
+ * it is kept (#161).
  * {@link #compare} reports the differences between both inspections (#107).
  * <p>
  * Callers must be authenticated; a driver can only inspect their own bookings and an
@@ -58,17 +59,20 @@ public class InspectionService {
     private final InspectionRepository inspectionRepository;
     private final InspectionPhotoRepository inspectionPhotoRepository;
     private final PaymentService paymentService;
+    private final EventNotificationService eventNotificationService;
     private final ZoneId zone;
 
     public InspectionService(BookingRepository bookingRepository,
                              InspectionRepository inspectionRepository,
                              InspectionPhotoRepository inspectionPhotoRepository,
                              PaymentService paymentService,
+                             EventNotificationService eventNotificationService,
                              @Value("${pickcar.inspection.zone:Europe/Madrid}") String zone) {
         this.bookingRepository = bookingRepository;
         this.inspectionRepository = inspectionRepository;
         this.inspectionPhotoRepository = inspectionPhotoRepository;
         this.paymentService = paymentService;
+        this.eventNotificationService = eventNotificationService;
         this.zone = ZoneId.of(zone);
     }
 
@@ -149,7 +153,10 @@ public class InspectionService {
         Inspection inspection = save(booking, Inspection.Type.CHECK_OUT, mileage, fuelLevel, null);
         savePhotos(inspection, photos, InspectionPhoto.Type.REQUIRED);
         booking.setStatus(Booking.Status.COMPLETED);
-        paymentService.settleReturn(bookingRepository.save(booking));
+        Booking completed = bookingRepository.save(booking);
+        paymentService.settleReturn(completed);
+        paymentService.findRetainedDeposit(completed)
+                .ifPresent(hold -> eventNotificationService.depositRetained(completed, hold.getAmountCents()));
         return inspection;
     }
 

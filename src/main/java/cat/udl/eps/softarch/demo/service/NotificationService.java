@@ -211,6 +211,7 @@ public class NotificationService {
             case REMINDER_24H -> "Your booking starts soon";
             case RETURN_NOTICE -> "Time to return the vehicle";
             case DEPOSIT_RELEASED -> "Deposit released";
+            case DEPOSIT_RETAINED -> "Deposit retained";
             case INCIDENT_RESOLVED -> "Incident resolved";
             case BOOKING_CANCELLED -> "Booking cancelled";
             case DRIVER_APPROVED -> "Driver profile approved";
@@ -229,6 +230,7 @@ public class NotificationService {
             case REMINDER_24H -> "Your booking starts in less than 24 hours.";
             case RETURN_NOTICE -> "The return time of your booking is approaching.";
             case DEPOSIT_RELEASED -> "The deposit of your booking has been released.";
+            case DEPOSIT_RETAINED -> "The deposit of your booking is retained until its incidents are resolved.";
             case INCIDENT_RESOLVED -> "An incident of a booking has been resolved.";
             case BOOKING_CANCELLED -> "A booking has been cancelled.";
             case DRIVER_APPROVED -> "Your driver profile has been approved.";

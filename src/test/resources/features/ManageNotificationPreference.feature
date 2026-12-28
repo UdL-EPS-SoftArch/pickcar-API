@@ -88,6 +88,7 @@ Feature: Manage Notification Preference
             | BOOKING_CONFIRMED |
             | BOOKING_CANCELLED |
             | DEPOSIT_RELEASED  |
+            | DEPOSIT_RETAINED  |
             | INCIDENT_REPORTED |
             | INCIDENT_RESOLVED |
             | DRIVER_APPROVED   |
