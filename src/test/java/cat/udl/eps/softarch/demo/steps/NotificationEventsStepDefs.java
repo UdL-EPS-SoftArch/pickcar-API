@@ -16,9 +16,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Notifications sent by the scheduler and by the events of the platform (#158). What each user
+ * Notifications sent by the scheduler and by the events of the platform (#158, #161). What each user
  * has received is checked with the steps of NotificationServiceStepDefs.
  */
 public class NotificationEventsStepDefs {
@@ -47,6 +49,16 @@ public class NotificationEventsStepDefs {
         bookingRepository.save(booking);
     }
 
+    /** Changes only the period, so a booking can be confirmed afterwards with little time left. */
+    @Given("The pickup of the booking of driver {string} is in {int} hours")
+    public void thePickupIsIn(String email, int hours) {
+        Booking booking = bookingRepository.findAllByDriver(userRepository.findByEmail(email).orElseThrow()).getFirst();
+        Instant pickup = Instant.now().plus(hours, ChronoUnit.HOURS);
+        booking.setPickupTime(pickup);
+        booking.setReturnTime(pickup.plus(2, ChronoUnit.DAYS));
+        bookingRepository.save(booking);
+    }
+
     @When("The notification scheduler runs")
     public void theNotificationSchedulerRuns() {
         // The scheduler has no authenticated user
@@ -61,5 +73,17 @@ public class NotificationEventsStepDefs {
                 .stream().filter(notification -> notification.getType() == Notification.Type.valueOf(type))
                 .forEach(notification ->
                         assertEquals(value, mapper.readTree(notification.getData()).path(key).asString()));
+    }
+
+    @And("The {string} notifications of {string} have the current date as {string}")
+    public void theNotificationsHaveTheCurrentDate(String type, String email, String key) {
+        Instant now = Instant.now();
+        notificationRepository.findAllByUserOrderByCreatedAtDescIdDesc(userRepository.findByEmail(email).orElseThrow())
+                .stream().filter(notification -> notification.getType() == Notification.Type.valueOf(type))
+                .forEach(notification -> {
+                    Instant date = Instant.parse(mapper.readTree(notification.getData()).path(key).asString());
+                    assertFalse(date.isAfter(now));
+                    assertTrue(date.isAfter(now.minus(1, ChronoUnit.MINUTES)));
+                });
     }
 }
