@@ -28,7 +28,7 @@ public class Notification extends UriEntity<Long> {
         BOOKING_CONFIRMED(true), REMINDER_24H(false), RETURN_NOTICE(false), DEPOSIT_RELEASED(true),
         INCIDENT_RESOLVED(true), BOOKING_CANCELLED(true), DRIVER_APPROVED(true), DRIVER_REJECTED(true),
         COMPANY_APPROVED(true), VEHICLE_REJECTED(true), INCIDENT_REPORTED(true), BOOKING_RECEIVED(false),
-        MARKETING(false);
+        MARKETING(false), DEPOSIT_RETAINED(true);
 
         private final boolean mandatory;
 

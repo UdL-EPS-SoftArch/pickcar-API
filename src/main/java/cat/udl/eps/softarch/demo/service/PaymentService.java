@@ -288,6 +288,17 @@ public class PaymentService {
     }
 
     /**
+     * The deposit hold that {@link #settleReturn} keeps because an incident of the booking is
+     * OPEN or UNDER_REVIEW; empty if there is none, or no deposit is held.
+     */
+    public Optional<Payment> findRetainedDeposit(Booking booking) {
+        if (!incidentRepository.existsByBookingAndStatusIn(booking, UNRESOLVED) || isDepositSettled(booking)) {
+            return Optional.empty();
+        }
+        return findSucceeded(booking, Type.DEPOSIT_HOLD);
+    }
+
+    /**
      * Checks that a deduction can be taken from the deposit of a booking (#146): it needs a
      * deposit still held, and the deductions of its RESOLVED incidents plus this one cannot
      * exceed the hold. A deduction of 0 is always accepted.

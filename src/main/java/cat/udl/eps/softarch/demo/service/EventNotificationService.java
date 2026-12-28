@@ -66,6 +66,14 @@ public class EventNotificationService {
         send(driverOf(booking), Type.DEPOSIT_RELEASED, data);
     }
 
+    /** DEPOSIT_RETAINED to the driver, with the amount and since when it is retained (#161). */
+    public void depositRetained(Booking booking, int amountCents) {
+        Map<String, Object> data = dataOf(booking);
+        data.put("amountCents", amountCents);
+        data.put("retainedAt", Instant.now().toString());
+        send(driverOf(booking), Type.DEPOSIT_RETAINED, data);
+    }
+
     /** INCIDENT_REPORTED to the driver and the company, except whoever reported it. */
     public void incidentReported(Incident incident) {
         Booking booking = stored(Booking.class, incident.getBooking().getId());
