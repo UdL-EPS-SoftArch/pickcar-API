@@ -53,6 +53,7 @@ public class BookingService {
     private final PaymentService paymentService;
     private final AuditService auditService;
     private final CancellationEmailService cancellationEmailService;
+    private final EventNotificationService eventNotificationService;
     private final long holdMinutes;
 
     public BookingService(BookingRepository bookingRepository,
@@ -65,6 +66,7 @@ public class BookingService {
                           PaymentService paymentService,
                           AuditService auditService,
                           CancellationEmailService cancellationEmailService,
+                          EventNotificationService eventNotificationService,
                           @Value("${pickcar.booking.hold-minutes:15}") long holdMinutes) {
         this.bookingRepository = bookingRepository;
         this.bookingExtraRepository = bookingExtraRepository;
@@ -76,6 +78,7 @@ public class BookingService {
         this.paymentService = paymentService;
         this.auditService = auditService;
         this.cancellationEmailService = cancellationEmailService;
+        this.eventNotificationService = eventNotificationService;
         this.holdMinutes = holdMinutes;
     }
 
@@ -167,7 +170,9 @@ public class BookingService {
         booking.setStatus(Status.CONFIRMED);
         booking.setConfirmedAt(now);
         booking.setPaymentIntentId(paymentMethodId);
-        return bookingRepository.save(booking);
+        Booking confirmed = bookingRepository.save(booking);
+        eventNotificationService.bookingConfirmed(confirmed);
+        return confirmed;
     }
 
     /**
@@ -220,8 +225,8 @@ public class BookingService {
 
     /**
      * Records a cancellation once the booking is saved as CANCELLED (#94): a CANCEL entry in
-     * the audit log with who cancelled, the refund and the reason, and an email telling the
-     * driver. Shared by every way to cancel: BookingService#cancelBooking,
+     * the audit log with who cancelled, the refund and the reason, an email telling the driver
+     * and a notification to the driver and the company (#158). Shared by every way to cancel: BookingService#cancelBooking,
      * CompanyCancellationService and CancellationEventHandler (through the API).
      */
     public void recordCancellation(Booking booking) {
@@ -233,6 +238,7 @@ public class BookingService {
         cancellationEmailService.sendCancellationEmail(booking.getDriver().getEmail(), booking.getId(),
                 booking.getVehicle().getPlate(), cancelledByForDriver(booking), refundCents,
                 booking.getCancellationReason());
+        eventNotificationService.bookingCancelled(booking);
     }
 
     /** Who cancelled, as the driver reads it in the cancellation email. */

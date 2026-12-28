@@ -6,6 +6,7 @@ import cat.udl.eps.softarch.demo.domain.Vehicle;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
@@ -119,4 +120,35 @@ public interface BookingRepository extends CrudRepository<Booking, Long>, Paging
     /** Used by the expiry job (#70) to find unpaid bookings whose hold has passed. */
     @RestResource(exported = false)
     List<Booking> findAllByStatusAndHoldExpiresAtBefore(Booking.Status status, Instant instant);
+
+    /** CONFIRMED bookings with pickup in (now, until] whose driver has not been reminded yet (#158). */
+    @RestResource(exported = false)
+    @Query("SELECT b.id FROM Booking b WHERE b.status = cat.udl.eps.softarch.demo.domain.Booking.Status.CONFIRMED "
+            + "AND b.pickupReminderSentAt IS NULL AND b.pickupTime > :now AND b.pickupTime <= :until")
+    List<Long> findIdsToRemindPickup(@Param("now") Instant now, @Param("until") Instant until);
+
+    /** ACTIVE bookings with return in (now, until] whose driver has not been notified yet (#158). */
+    @RestResource(exported = false)
+    @Query("SELECT b.id FROM Booking b WHERE b.status = cat.udl.eps.softarch.demo.domain.Booking.Status.ACTIVE "
+            + "AND b.returnNoticeSentAt IS NULL AND b.returnTime > :now AND b.returnTime <= :until")
+    List<Long> findIdsToNoticeReturn(@Param("now") Instant now, @Param("until") Instant until);
+
+    /**
+     * Marks the pickup reminder as sent, unless it already was or the booking is no longer
+     * CONFIRMED. Updates only that column, so it cannot undo a concurrent cancellation.
+     *
+     * @return 1 if this call marked it, 0 otherwise
+     */
+    @Modifying
+    @RestResource(exported = false)
+    @Query("UPDATE Booking b SET b.pickupReminderSentAt = :at WHERE b.id = :id AND b.pickupReminderSentAt IS NULL "
+            + "AND b.status = cat.udl.eps.softarch.demo.domain.Booking.Status.CONFIRMED")
+    int markPickupReminderSent(@Param("id") Long id, @Param("at") Instant at);
+
+    /** Like {@link #markPickupReminderSent}, for the return notice of an ACTIVE booking. */
+    @Modifying
+    @RestResource(exported = false)
+    @Query("UPDATE Booking b SET b.returnNoticeSentAt = :at WHERE b.id = :id AND b.returnNoticeSentAt IS NULL "
+            + "AND b.status = cat.udl.eps.softarch.demo.domain.Booking.Status.ACTIVE")
+    int markReturnNoticeSent(@Param("id") Long id, @Param("at") Instant at);
 }

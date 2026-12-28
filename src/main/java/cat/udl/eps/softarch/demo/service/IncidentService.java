@@ -36,7 +36,8 @@ import java.util.Set;
  * {@link #checkReportable} and {@link #checkCanSetEstimatedCost}.
  * <p>
  * When the company (or an ADMIN on its behalf) reports an incident, the driver of the booking
- * is emailed with its type, description and estimated cost (#148).
+ * is emailed with its type, description and estimated cost (#148). Reports and resolutions are
+ * also notified to the driver and the company (EventNotificationService, #158).
  * <p>
  * The deposit of the booking is kept while any of its incidents is OPEN or UNDER_REVIEW (#146).
  * Resolving an incident records the ADMIN's decision, which is audited and emailed to the
@@ -60,18 +61,21 @@ public class IncidentService {
     private final PaymentService paymentService;
     private final IncidentResolutionEmailService emailService;
     private final IncidentReportEmailService reportEmailService;
+    private final EventNotificationService eventNotificationService;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public IncidentService(IncidentRepository incidentRepository, BookingRepository bookingRepository,
                            UserRepository userRepository, PaymentService paymentService,
                            IncidentResolutionEmailService emailService,
-                           IncidentReportEmailService reportEmailService) {
+                           IncidentReportEmailService reportEmailService,
+                           EventNotificationService eventNotificationService) {
         this.incidentRepository = incidentRepository;
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
         this.paymentService = paymentService;
         this.emailService = emailService;
         this.reportEmailService = reportEmailService;
+        this.eventNotificationService = eventNotificationService;
     }
 
     /**
@@ -187,6 +191,7 @@ public class IncidentService {
             paymentService.settleReturn(booking);
         }
         notifyResolution(resolved);
+        eventNotificationService.incidentResolved(resolved);
         return resolved;
     }
 
@@ -249,7 +254,9 @@ public class IncidentService {
         incident.setPhotos(storedPhotos);
         incident.setEstimatedCostCents(estimatedCostCents);
         incident.setStatus(Incident.Status.OPEN);
-        return incidentRepository.save(incident);
+        Incident reported = incidentRepository.save(incident);
+        eventNotificationService.incidentReported(reported);
+        return reported;
     }
 
     private static String requiredText(String text, String missingMessage, String name) {

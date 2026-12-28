@@ -1,6 +1,7 @@
 package cat.udl.eps.softarch.demo.domain;
 
 import com.fasterxml.jackson.annotation.JsonIdentityReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.Valid;
@@ -127,6 +128,13 @@ public class Booking extends UriEntity<Long> {
     @PositiveOrZero
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Integer refundAmountCents;
+
+    /** When the NotificationScheduler sent the REMINDER_24H and the RETURN_NOTICE, so each is sent once (#158). */
+    @JsonIgnore
+    private Instant pickupReminderSentAt;
+
+    @JsonIgnore
+    private Instant returnNoticeSentAt;
 
     /**
      * Refund the driver would get if they cancelled now, so they can decide before
