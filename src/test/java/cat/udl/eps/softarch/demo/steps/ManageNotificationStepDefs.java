@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -95,6 +96,16 @@ public class ManageNotificationStepDefs {
             .andDo(print());
     }
 
+    @When("I list my unread notifications by {string}")
+    public void iListMyUnreadNotifications(String channel) throws Throwable {
+        stepDefs.result = stepDefs.mockMvc.perform(
+                get("/notifications/search/findUnread")
+                    .param("channel", channel)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .with(AuthenticationStepDefs.authenticate()))
+            .andDo(print());
+    }
+
     @When("I retrieve the notification titled {string}")
     public void iRetrieveTheNotification(String title) throws Throwable {
         stepDefs.result = stepDefs.mockMvc.perform(
@@ -146,6 +157,17 @@ public class ManageNotificationStepDefs {
     public void theNotificationListHasOnly(String titles) throws Throwable {
         stepDefs.result.andExpect(
                 jsonPath("$._embedded.notifications[*].title", containsInAnyOrder(titles.split(", "))));
+    }
+
+    @And("The notification list has in this order the titles {string}")
+    public void theNotificationListHasInOrder(String titles) throws Throwable {
+        stepDefs.result.andExpect(
+                jsonPath("$._embedded.notifications[*].title", contains(titles.split(", "))));
+    }
+
+    @And("The unread count is {int}")
+    public void theUnreadCountIs(int count) throws Throwable {
+        stepDefs.result.andExpect(jsonPath("$.page.totalElements").value(count));
     }
 
     @And("The notification titled {string} is read")
