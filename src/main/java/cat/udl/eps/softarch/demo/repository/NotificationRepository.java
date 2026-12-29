@@ -27,9 +27,20 @@ public interface NotificationRepository extends CrudRepository<Notification, Lon
         "n.user.email = ?#{authentication.name} " +
         "OR ?#{hasRole('ADMIN')} = true";
 
+    String MOST_RECENT_FIRST = " ORDER BY n.createdAt DESC, n.id DESC";
+
+    /** Most recent first: a sort requested by the client only breaks the ties. */
     @Override
-    @Query("SELECT n FROM Notification n WHERE " + OWNERSHIP_CLAUSE)
+    @Query("SELECT n FROM Notification n WHERE " + OWNERSHIP_CLAUSE + MOST_RECENT_FIRST)
     Page<Notification> findAll(Pageable pageable);
+
+    /**
+     * The unread notifications sent to the caller, also if it is an ADMIN, most recent first.
+     * Their count is page.totalElements. By channel, as each event is stored once per channel.
+     */
+    @Query("SELECT n FROM Notification n WHERE n.user.email = ?#{authentication.name} "
+        + "AND n.readAt IS NULL AND n.channel = :channel" + MOST_RECENT_FIRST)
+    Page<Notification> findUnread(@Param("channel") Notification.Channel channel, Pageable pageable);
 
     @Override
     @RestResource(exported = false)

@@ -225,6 +225,7 @@ Design decisions:
 - Vehicle photos, extras and notification data are stored as JSON.
 - Every notification type is enabled by default except `MARKETING`. Mandatory types (bookings confirmed or cancelled, deposits, incidents and verification results) are always sent and cannot be disabled.
 - Drivers are notified of the confirmation and cancellation of their bookings, the release of their deposit, its retention at check-out while an incident is unresolved (`DEPOSIT_RETAINED`, with the date in `retainedAt`) and the result of their verification; companies, of the bookings received (once confirmed) and cancelled, their approval and their rejected vehicles; and both, of the incidents reported by others and resolved.
+- `/notifications` lists the most recent first. Each event is stored once per channel, so the unread ones are obtained by channel with `/notifications/search/findUnread?channel=PUSH` (count in `page.totalElements`).
 - `NotificationScheduler` checks every minute (`pickcar.notifications.check-ms`) which bookings need the reminder 24 hours before the pickup (`REMINDER_24H`) or the notice 2 hours before the return (`RETURN_NOTICE`). Each is sent once per booking.
 - Amounts are stored in cents and enums are persisted as strings.
 - Sensitive data (`passwordHash`, `iban`, `licenseNumber`, uploaded files) is protected; tokens are stored only as hashes.
