@@ -45,6 +45,52 @@ Feature: Manage Notification
         Then The response code is 200
         And The notification list has only the titles "Booking confirmed, Profile approved"
 
+    Scenario: Notifications are listed most recent first
+        Given There is a "REMINDER_24H" notification titled "Reminder" for "user@sample.app"
+        And There is a "RETURN_NOTICE" notification titled "Return" for "user@sample.app"
+        And I login as "user@sample.app" with password "password"
+        When I list the notifications
+        Then The response code is 200
+        And The notification list has in this order the titles "Return, Reminder, Booking confirmed"
+
+    # Every event is stored once per channel, so the unread ones are counted by channel
+
+    Scenario: The unread notifications of a channel are counted until they are read
+        Given The system sends a "REMINDER_24H" notification to "user@sample.app" by "EMAIL, PUSH"
+        And The system sends a "RETURN_NOTICE" notification to "user@sample.app" by "EMAIL"
+        And I login as "user@sample.app" with password "password"
+        When I list my unread notifications by "EMAIL"
+        Then The response code is 200
+        And The unread count is 3
+        And The notification list has in this order the titles "Time to return the vehicle, Your booking starts soon, Booking confirmed"
+        When I mark as read the notification titled "Time to return the vehicle"
+        And I list my unread notifications by "EMAIL"
+        Then The unread count is 2
+        And The notification list has in this order the titles "Your booking starts soon, Booking confirmed"
+        When I list my unread notifications by "PUSH"
+        Then The unread count is 1
+
+    Scenario Outline: The unread count has only the own notifications, also for an admin
+        Given I login as "<email>" with password "password"
+        When I list my unread notifications by "EMAIL"
+        Then The response code is 200
+        And The unread count is <count>
+
+        Examples:
+            | email              | count |
+            | another@sample.app | 1     |
+            | admin@sample.app   | 0     |
+
+    Scenario: The unread notifications of an unknown channel cannot be listed
+        Given I login as "user@sample.app" with password "password"
+        When I list my unread notifications by "PIGEON"
+        Then The response code is 400
+
+    Scenario: The unread notifications are not available when not authenticated
+        Given I'm not logged in
+        When I list my unread notifications by "EMAIL"
+        Then The response code is 401
+
     Scenario: Notifications are not available when not authenticated
         Given I'm not logged in
         When I list the notifications

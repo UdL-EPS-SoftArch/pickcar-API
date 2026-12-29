@@ -147,3 +147,46 @@ Feature: Notifications of the platform events
     When I change the status of the vehicle with plate "1590BBB" to "REJECTED"
     Then The response code is 403
     And "owner@sample.app" has received "VEHICLE_REJECTED" by ""
+
+  # The other events, as their recipient sees them in the API
+
+  Scenario Outline: The recipient of an event finds its notification among the unread ones
+    Given There is a driver profile for user "driver@sample.app"
+    And The licence front side of the driver profile for user "driver@sample.app" is uploaded
+    And The licence back side of the driver profile for user "driver@sample.app" is uploaded
+    And There is a company with CIF "B15900002" owned by "owner@sample.app" with status "PENDING"
+    And There is a vehicle with plate "1590BBB" for company "B15900001" with status "PENDING"
+    And The booking of driver "driver@sample.app" has status "<booking>"
+    And I act as the user "<actor>"
+    When <event>
+    And I login as "<recipient>" with password "password"
+    And I list my unread notifications by "PUSH"
+    Then The response code is 200
+    And The unread count is 1
+    And The notification list has only the titles "<title>"
+
+    Examples:
+      | booking         | actor             | event                                                                                                                                             | recipient         | title                   |
+      | PENDING_PAYMENT | admin@sample.app  | I approve the driver profile for user "driver@sample.app"                                                                                         | driver@sample.app | Driver profile approved |
+      | PENDING_PAYMENT | admin@sample.app  | I reject the driver profile for user "driver@sample.app" with reason "Expired licence"                                                            | driver@sample.app | Driver profile rejected |
+      | PENDING_PAYMENT | admin@sample.app  | I approve the company with CIF "B15900002"                                                                                                        | owner@sample.app  | Company approved        |
+      | PENDING_PAYMENT | admin@sample.app  | I reject the vehicle with plate "1590BBB" with reason "Blurry photos"                                                                             | owner@sample.app  | Vehicle rejected        |
+      | PENDING_PAYMENT | driver@sample.app | I confirm the booking of driver "driver@sample.app" with payment method "pm_card_visa"                                                            | owner@sample.app  | New booking received    |
+      | PENDING_PAYMENT | driver@sample.app | I cancel the booking of driver "driver@sample.app"                                                                                                | driver@sample.app | Booking cancelled       |
+      | ACTIVE          | owner@sample.app  | I report as company a "DAMAGE" incident described as "Scratched door" with estimated cost 5000 for the booking of driver "driver@sample.app"       | driver@sample.app | Incident reported       |
+
+  Scenario Outline: Both parties find the resolution of an incident among the unread ones
+    Given The booking of driver "driver@sample.app" has status "COMPLETED"
+    And The booking of driver "driver@sample.app" has a "DAMAGE" incident reported by "owner@sample.app"
+    And The incident of the booking of driver "driver@sample.app" is under review
+    And I act as the user "admin@sample.app"
+    When I resolve the incident of the booking of driver "driver@sample.app" as admin "admin@sample.app" with deduction 0 and resolution "Old damage"
+    And I login as "<recipient>" with password "password"
+    And I list my unread notifications by "PUSH"
+    Then The unread count is 1
+    And The notification list has only the titles "Incident resolved"
+
+    Examples:
+      | recipient         |
+      | driver@sample.app |
+      | owner@sample.app  |

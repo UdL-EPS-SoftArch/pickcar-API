@@ -82,6 +82,11 @@ public class ManageNotificationPreferenceStepDefs {
         createPreference(Map.of("type", type, "channel", channel, "enabled", false));
     }
 
+    @When("I set a preference to enable the {string} notifications by {string}")
+    public void iSetAPreferenceToEnable(String type, String channel) throws Throwable {
+        createPreference(Map.of("type", type, "channel", channel, "enabled", true));
+    }
+
     @When("I set a preference to disable the {string} notifications by {string} for {string}")
     public void iSetAPreferenceFor(String type, String channel, String email) throws Throwable {
         Map<String, Object> preference = new HashMap<>(Map.of("type", type, "channel", channel, "enabled", false));
@@ -114,10 +119,19 @@ public class ManageNotificationPreferenceStepDefs {
 
     @When("I disable the notification preference of {string}")
     public void iDisableTheNotificationPreference(String email) throws Throwable {
+        patchPreference(email, false);
+    }
+
+    @When("I enable the notification preference of {string}")
+    public void iEnableTheNotificationPreference(String email) throws Throwable {
+        patchPreference(email, true);
+    }
+
+    private void patchPreference(String email, boolean enabled) throws Throwable {
         stepDefs.result = stepDefs.mockMvc.perform(
                 patch(uriOfPreferenceOf(email))
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(stepDefs.mapper.writeValueAsString(Map.of("enabled", false)))
+                    .content(stepDefs.mapper.writeValueAsString(Map.of("enabled", enabled)))
                     .characterEncoding(StandardCharsets.UTF_8)
                     .accept(MediaType.APPLICATION_JSON)
                     .with(AuthenticationStepDefs.authenticate()))

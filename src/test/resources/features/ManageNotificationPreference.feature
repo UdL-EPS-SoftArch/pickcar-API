@@ -108,3 +108,31 @@ Feature: Manage Notification Preference
         When I set a preference for the "MARKETING" notifications by "EMAIL" without stating whether it is enabled
         Then The response code is 400
         And "user@sample.app" has 1 notification preferences
+
+    # Effect of the preferences set through the API on what is sent
+
+    Scenario: A disabled notification is not sent by that channel until it is enabled again
+        Given I login as "user@sample.app" with password "password"
+        When I disable the notification preference of "user@sample.app"
+        And The system sends a "REMINDER_24H" notification to "user@sample.app" by "EMAIL, PUSH"
+        Then "user@sample.app" has received "REMINDER_24H" by "PUSH"
+        When I enable the notification preference of "user@sample.app"
+        Then The response code is 200
+        When The system sends a "REMINDER_24H" notification to "user@sample.app" by "EMAIL"
+        Then "user@sample.app" has received "REMINDER_24H" by "EMAIL, PUSH"
+
+    Scenario: MARKETING is not sent until the user enables it, and only by the chosen channel
+        Given I login as "user@sample.app" with password "password"
+        When The system sends a "MARKETING" notification to "user@sample.app" by "EMAIL, PUSH"
+        Then "user@sample.app" has received "MARKETING" by ""
+        When I set a preference to enable the "MARKETING" notifications by "PUSH"
+        Then The response code is 201
+        When The system sends a "MARKETING" notification to "user@sample.app" by "EMAIL, PUSH"
+        Then "user@sample.app" has received "MARKETING" by "PUSH"
+
+    Scenario: A mandatory notification is still sent after trying to disable it
+        Given I login as "user@sample.app" with password "password"
+        When I set a preference to disable the "BOOKING_CONFIRMED" notifications by "EMAIL"
+        Then The response code is 409
+        When The system sends a "BOOKING_CONFIRMED" notification to "user@sample.app" by "EMAIL, PUSH"
+        Then "user@sample.app" has received "BOOKING_CONFIRMED" by "EMAIL, PUSH"
