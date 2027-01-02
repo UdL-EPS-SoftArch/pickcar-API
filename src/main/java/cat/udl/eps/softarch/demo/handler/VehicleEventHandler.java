@@ -1,8 +1,10 @@
 package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.Company;
+import cat.udl.eps.softarch.demo.domain.CompanyRole.Permission;
 import cat.udl.eps.softarch.demo.domain.Vehicle;
 import cat.udl.eps.softarch.demo.domain.Vehicle.Status;
+import cat.udl.eps.softarch.demo.service.CompanyAccessService;
 import cat.udl.eps.softarch.demo.service.FleetManagementService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
@@ -13,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
+import org.springframework.data.rest.core.annotation.HandleBeforeDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
 import org.springframework.http.HttpStatus;
@@ -33,9 +36,11 @@ public class VehicleEventHandler {
     private EntityManager entityManager;
 
     private final FleetManagementService fleetManagementService;
+    private final CompanyAccessService companyAccessService;
 
-    public VehicleEventHandler(FleetManagementService fleetManagementService) {
+    public VehicleEventHandler(FleetManagementService fleetManagementService, CompanyAccessService companyAccessService) {
         this.fleetManagementService = fleetManagementService;
+        this.companyAccessService = companyAccessService;
     }
 
     @HandleBeforeCreate
@@ -55,15 +60,11 @@ public class VehicleEventHandler {
         }
 
         if (!isAdmin()) {
-            String email = authenticatedEmail();
-            if (email == null) {
+            if (authenticatedEmail() == null) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Authentication is required to create a vehicle");
             }
-            if (!email.equals(persistedCompany.getOwner().getEmail())) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "A vehicle can only be created for a company owned by the authenticated user");
-            }
+            checkCanManageFleet(persistedCompany);
         }
 
         // Same fleet rules as FleetManagementService (#133): approved company (400),
@@ -95,6 +96,7 @@ public class VehicleEventHandler {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "The company of a Vehicle cannot be changed");
             }
+            checkCanManageFleet(persistedCompany(persistedCompanyId));
 
             // Only re-check the plate and pickup point when they change (#133).
             if (vehicle.getPlate() != null
@@ -161,6 +163,20 @@ public class VehicleEventHandler {
             fleetManagementService.requireNoOpenBookings(vehicleId);
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        }
+    }
+
+    @HandleBeforeDelete
+    public void handleVehiclePreDelete(Vehicle vehicle) {
+        logger.info("Before deleting: {}", vehicle);
+        checkCanManageFleet(vehicle.getCompany());
+    }
+
+    /** All the staff can see the company's resources, but only some roles can manage them (#171). */
+    private void checkCanManageFleet(Company company) {
+        if (!isAdmin() && !companyAccessService.isAllowed(company, Permission.MANAGE_FLEET)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only the owner or a fleet manager of the company, or an ADMIN, can manage its fleet");
         }
     }
 

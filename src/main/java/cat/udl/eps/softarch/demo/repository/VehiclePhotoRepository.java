@@ -16,14 +16,15 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Vehicle photos follow the ownership of their vehicle's company: visible and editable
- * only by the company owner or an ADMIN.
+ * Vehicle photos follow the ownership of their vehicle's company: visible to the
+ * company owner, its staff and ADMINs. The event handler checks who can edit them (#171).
  */
 @RepositoryRestResource
 public interface VehiclePhotoRepository extends CrudRepository<VehiclePhoto, Long>, PagingAndSortingRepository<VehiclePhoto, Long> {
 
     String OWNERSHIP_CLAUSE =
         "p.vehicle.company.owner.email = ?#{authentication.name} " +
+        "OR EXISTS (SELECT s FROM User s WHERE s.company = p.vehicle.company AND s.email = ?#{authentication.name}) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     @Override

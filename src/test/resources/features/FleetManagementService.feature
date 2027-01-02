@@ -28,7 +28,7 @@ Feature: Fleet management service
   Scenario: Only the company owner or an admin can manage its fleet
     Given I act as the user "another@sample.app"
     When I add a vehicle with plate "1234ABC" to company "B12345678"
-    Then The fleet operation fails with "Only the company owner or an ADMIN can manage its fleet"
+    Then The fleet operation fails with "Only the owner or a fleet manager of the company, or an ADMIN, can manage its fleet"
     And There is no vehicle with plate "1234ABC"
 
   Scenario: An admin can manage the fleet of any company

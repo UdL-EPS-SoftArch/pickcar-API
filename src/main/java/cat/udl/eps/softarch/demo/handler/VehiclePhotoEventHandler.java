@@ -1,7 +1,10 @@
 package cat.udl.eps.softarch.demo.handler;
 
+import cat.udl.eps.softarch.demo.domain.Company;
+import cat.udl.eps.softarch.demo.domain.CompanyRole.Permission;
 import cat.udl.eps.softarch.demo.domain.Vehicle;
 import cat.udl.eps.softarch.demo.domain.VehiclePhoto;
+import cat.udl.eps.softarch.demo.service.CompanyAccessService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
 import jakarta.persistence.NoResultException;
@@ -10,6 +13,7 @@ import jakarta.persistence.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
+import org.springframework.data.rest.core.annotation.HandleBeforeDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
 import org.springframework.http.HttpStatus;
@@ -29,6 +33,12 @@ public class VehiclePhotoEventHandler {
     @PersistenceContext
     private EntityManager entityManager;
 
+    private final CompanyAccessService companyAccessService;
+
+    public VehiclePhotoEventHandler(CompanyAccessService companyAccessService) {
+        this.companyAccessService = companyAccessService;
+    }
+
     @HandleBeforeCreate
     public void handleVehiclePhotoPreCreate(VehiclePhoto photo) {
         logger.info("Before creating: {}", photo);
@@ -39,22 +49,18 @@ public class VehiclePhotoEventHandler {
         }
         // Spring Data REST resolves associations to stubs carrying only the id, so
         // the owner has to be read from the persisted vehicle's company.
-        String ownerEmail = persistedVehicleOwnerEmail(vehicle.getId());
-        if (ownerEmail == null) {
+        Company company = persistedVehicleCompany(vehicle.getId());
+        if (company == null || company.getOwner() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Vehicle photo must have an associated vehicle of a company with an owner");
         }
 
         if (!isAdmin()) {
-            String email = authenticatedEmail();
-            if (email == null) {
+            if (authenticatedEmail() == null) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Authentication is required to create a vehicle photo");
             }
-            if (!email.equals(ownerEmail)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "A vehicle photo can only be created for a vehicle of a company owned by the authenticated user");
-            }
+            checkCanManageFleet(company);
         }
 
         if (photo.getSortOrder() == null) {
@@ -77,6 +83,21 @@ public class VehiclePhotoEventHandler {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "The vehicle of a vehicle photo cannot be changed");
             }
+            checkCanManageFleet(persistedVehicleCompany(persistedVehicleId));
+        }
+    }
+
+    @HandleBeforeDelete
+    public void handleVehiclePhotoPreDelete(VehiclePhoto photo) {
+        logger.info("Before deleting: {}", photo);
+        checkCanManageFleet(photo.getVehicle().getCompany());
+    }
+
+    /** All the staff can see the company's resources, but only some roles can manage them (#171). */
+    private void checkCanManageFleet(Company company) {
+        if (!isAdmin() && !companyAccessService.isAllowed(company, Permission.MANAGE_FLEET)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only the owner or a fleet manager of the company, or an ADMIN, can manage its fleet");
         }
     }
 
@@ -100,13 +121,13 @@ public class VehiclePhotoEventHandler {
         return isAuthenticated() ? authentication().getName() : null;
     }
 
-    private String persistedVehicleOwnerEmail(Long vehicleId) {
+    private Company persistedVehicleCompany(Long vehicleId) {
         Query query = entityManager.createQuery(
-                "SELECT v.company.owner.email FROM Vehicle v WHERE v.id = :id");
+                "SELECT v.company FROM Vehicle v WHERE v.id = :id");
         query.setParameter("id", vehicleId);
         query.setFlushMode(FlushModeType.COMMIT);
         try {
-            return (String) query.getSingleResult();
+            return (Company) query.getSingleResult();
         } catch (NoResultException e) {
             return null;
         }

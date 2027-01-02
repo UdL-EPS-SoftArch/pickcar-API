@@ -29,7 +29,7 @@ Feature: Fleet maintenance
     And There is a vehicle with plate "1234ABC" for company "B12345678" with status "<status>"
     And I act as the user "driver@sample.app"
     When I <action> the vehicle with plate "1234ABC"
-    Then The fleet operation fails with "Only the company owner or an ADMIN can manage its fleet"
+    Then The fleet operation fails with "Only the owner or a fleet manager of the company, or an ADMIN, can manage its fleet"
     And The vehicle with plate "1234ABC" has status "<status>"
 
     Examples:

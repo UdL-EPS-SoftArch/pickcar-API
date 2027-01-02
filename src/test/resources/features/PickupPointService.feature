@@ -28,7 +28,7 @@ Feature: Pickup point service
   Scenario: Only the company owner or an admin can add pickup points
     Given I act as the user "another@sample.app"
     When I add a pickup point named "Intruder Point" to company "B12345678"
-    Then The pickup point operation fails with "Only the company owner or an ADMIN can manage its pickup points"
+    Then The pickup point operation fails with "Only the owner or a fleet manager of the company, or an ADMIN, can manage its pickup points"
     And There is no pickup point named "Intruder Point"
 
   Scenario: Pickup points cannot be managed without authentication
@@ -52,7 +52,7 @@ Feature: Pickup point service
   Scenario: Only the company owner or an admin can deactivate a pickup point
     Given I act as the user "another@sample.app"
     When I deactivate through the service the pickup point named "Lleida Centre"
-    Then The pickup point operation fails with "Only the company owner or an ADMIN can manage its pickup points"
+    Then The pickup point operation fails with "Only the owner or a fleet manager of the company, or an ADMIN, can manage its pickup points"
     And The pickup point named "Lleida Centre" is active
 
   Scenario: An inactive pickup point cannot be deactivated again

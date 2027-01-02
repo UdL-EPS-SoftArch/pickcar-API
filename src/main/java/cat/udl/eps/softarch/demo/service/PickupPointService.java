@@ -1,6 +1,7 @@
 package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.domain.Company;
+import cat.udl.eps.softarch.demo.domain.CompanyRole.Permission;
 import cat.udl.eps.softarch.demo.domain.PickupPoint;
 import cat.udl.eps.softarch.demo.repository.BookingRepository;
 import cat.udl.eps.softarch.demo.repository.CompanyRepository;
@@ -25,7 +26,8 @@ import java.util.Set;
  * <p>
  * Rules:
  * <ul>
- *   <li>Only the company owner or an ADMIN can manage its pickup points.</li>
+ *   <li>Only the owner or a fleet manager of the company, or an ADMIN, can manage its pickup
+ *       points.</li>
  *   <li>Pickup point data must satisfy the {@link PickupPoint} bean validation constraints;
  *       new pickup points start active.</li>
  *   <li>A pickup point cannot be deactivated while it has future bookings: PENDING_PAYMENT,
@@ -47,6 +49,7 @@ public class PickupPointService {
     private final CompanyRepository companyRepository;
     private final BookingRepository bookingRepository;
     private final Validator validator;
+    private final CompanyAccessService companyAccessService;
 
     /**
      * Adds an active pickup point to the company.
@@ -107,14 +110,12 @@ public class PickupPointService {
     }
 
     private void requireManager(Company company) {
-        String username = currentUsername();
-        if (username == null) {
+        if (currentUsername() == null) {
             throw new AccessDeniedException("Authentication is required to manage pickup points");
         }
-        boolean owner = company != null && company.getOwner() != null
-                && username.equals(company.getOwner().getEmail());
-        if (!owner && !isAdmin()) {
-            throw new AccessDeniedException("Only the company owner or an ADMIN can manage its pickup points");
+        if (!isAdmin() && !companyAccessService.isAllowed(company, Permission.MANAGE_FLEET)) {
+            throw new AccessDeniedException(
+                    "Only the owner or a fleet manager of the company, or an ADMIN, can manage its pickup points");
         }
     }
 

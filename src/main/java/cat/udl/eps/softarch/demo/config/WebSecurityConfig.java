@@ -3,10 +3,13 @@ package cat.udl.eps.softarch.demo.config;
 import java.util.Arrays;
 import java.util.List;
 
+import cat.udl.eps.softarch.demo.domain.User;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
+import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -74,7 +77,21 @@ public class WebSecurityConfig {
     }
 
     @Bean
-    public SecurityEvaluationContextExtension securityEvaluationContextExtension() {
-        return new SecurityEvaluationContextExtension();
+    public SecurityEvaluationContextExtension securityEvaluationContextExtension(RoleHierarchy roleHierarchy) {
+        SecurityEvaluationContextExtension extension = new SecurityEvaluationContextExtension();
+        extension.setRoleHierarchy(roleHierarchy);
+        return extension;
+    }
+
+    /**
+     * ADMIN > COMPANY_STAFF > DRIVER (#171). Spring Security applies it to the request matchers
+     * and to @PreAuthorize; the SpEL of the repository queries gets it from the extension above.
+     */
+    @Bean
+    static RoleHierarchy roleHierarchy() {
+        return RoleHierarchyImpl.withDefaultRolePrefix()
+                .role(User.Role.ADMIN.name()).implies(User.Role.COMPANY_STAFF.name())
+                .role(User.Role.COMPANY_STAFF.name()).implies(User.Role.DRIVER.name())
+                .build();
     }
 }

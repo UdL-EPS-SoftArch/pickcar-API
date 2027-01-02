@@ -1,10 +1,12 @@
 package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.Booking;
+import cat.udl.eps.softarch.demo.domain.CompanyRole.Permission;
 import cat.udl.eps.softarch.demo.domain.Incident;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.BookingRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
+import cat.udl.eps.softarch.demo.service.CompanyAccessService;
 import cat.udl.eps.softarch.demo.service.IncidentService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
@@ -27,7 +29,8 @@ import java.util.Objects;
 
 /**
  * Reporting an incident over REST: the reporter is the authenticated user, who must be the
- * booking's driver, the owner of the company of the booked vehicle, or an ADMIN. The status
+ * booking's driver, the owner, a fleet manager or an agent of the company of the booked
+ * vehicle (#171), or an ADMIN. The status
  * and resolution are read-only over JSON; review and resolution belong to the IncidentService.
  * The validation rules of #145 are those of the IncidentService: incidents only on ACTIVE or
  * COMPLETED bookings (409 otherwise), and only the company of the vehicle or an ADMIN can set
@@ -45,12 +48,14 @@ public class IncidentEventHandler {
     private final UserRepository userRepository;
     private final BookingRepository bookingRepository;
     private final IncidentService incidentService;
+    private final CompanyAccessService companyAccessService;
 
     public IncidentEventHandler(UserRepository userRepository, BookingRepository bookingRepository,
-                                IncidentService incidentService) {
+                                IncidentService incidentService, CompanyAccessService companyAccessService) {
         this.userRepository = userRepository;
         this.bookingRepository = bookingRepository;
         this.incidentService = incidentService;
+        this.companyAccessService = companyAccessService;
     }
 
     @HandleBeforeCreate
@@ -62,12 +67,13 @@ public class IncidentEventHandler {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Authentication is required to report an incident");
         }
-        if (!isAdmin() && !isDriverOrCompanyOwner(bookingId, email)) {
+        Booking booking = bookingRepository.findOneById(bookingId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.BAD_REQUEST, "An incident must have an associated booking"));
+        if (!isAdmin() && !email.equals(booking.getDriver().getEmail())
+                && !companyAccessService.isAllowed(booking.getVehicle().getCompany(), Permission.REPORT_INCIDENTS)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Only the driver of the booking or the company owning the vehicle can report an incident");
         }
-        Booking booking = bookingRepository.findOneById(bookingId).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.BAD_REQUEST, "An incident must have an associated booking"));
         if (incident.getEstimatedCostCents() != null) {
             checkCanSetEstimatedCost(booking);
         }
@@ -137,17 +143,6 @@ public class IncidentEventHandler {
 
     private String authenticatedEmail() {
         return isAuthenticated() ? authentication().getName() : null;
-    }
-
-    // Read from the database: associations resolved from URIs may be stubs carrying only the id.
-    private boolean isDriverOrCompanyOwner(Long bookingId, String email) {
-        Query query = entityManager.createQuery(
-                "SELECT COUNT(b) FROM Booking b WHERE b.id = :id "
-                + "AND (b.driver.email = :email OR b.vehicle.company.owner.email = :email)");
-        query.setParameter("id", bookingId);
-        query.setParameter("email", email);
-        query.setFlushMode(FlushModeType.COMMIT);
-        return ((Number) query.getSingleResult()).longValue() > 0;
     }
 
     private Long persistedBookingId(Long incidentId) {

@@ -35,6 +35,7 @@ import java.security.SecureRandom;
 import java.time.ZonedDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Objects;
 import java.time.temporal.ChronoUnit;
 
 @Component
@@ -73,6 +74,8 @@ public class UserEventHandler {
         user.setRole(User.Role.DRIVER);
         user.setStatus(User.Status.PENDING_EMAIL);
         user.setEmailVerifiedAt(null);
+        user.setCompany(null);
+        user.setCompanyRole(null);
 
         // Generate verification token
         String token = generateVerificationToken();
@@ -102,6 +105,13 @@ public class UserEventHandler {
     @HandleBeforeSave
     public void handleUserPreSave(User user) {
         logger.info("Before updating user {}", user.getId());
+        // Staff are assigned by CompanyStaffService, never by editing the user
+        Long companyId = user.getCompany() == null ? null : user.getCompany().getId();
+        if (user.getId() != null
+                && (!Objects.equals(userRepository.findCompanyIdById(user.getId()).orElse(null), companyId)
+                || userRepository.findCompanyRoleById(user.getId()).orElse(null) != user.getCompanyRole())) {
+            throw new AccessDeniedException("The company and company role of a user cannot be changed");
+        }
         // Hash only if the password differs from the stored hash (i.e. it has been changed)
         String stored = user.getId() == null ? null : userRepository.findPasswordHashById(user.getId()).orElse(null);
         if (stored == null || !stored.equals(user.getPassword())) {

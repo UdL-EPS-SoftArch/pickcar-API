@@ -1,7 +1,9 @@
 package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.Company;
+import cat.udl.eps.softarch.demo.domain.CompanyRole.Permission;
 import cat.udl.eps.softarch.demo.domain.PickupPoint;
+import cat.udl.eps.softarch.demo.service.CompanyAccessService;
 import cat.udl.eps.softarch.demo.service.PickupPointService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
@@ -11,6 +13,7 @@ import jakarta.persistence.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
+import org.springframework.data.rest.core.annotation.HandleBeforeDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
 import org.springframework.http.HttpStatus;
@@ -31,9 +34,11 @@ public class PickupPointEventHandler {
     private EntityManager entityManager;
 
     private final PickupPointService pickupPointService;
+    private final CompanyAccessService companyAccessService;
 
-    public PickupPointEventHandler(PickupPointService pickupPointService) {
+    public PickupPointEventHandler(PickupPointService pickupPointService, CompanyAccessService companyAccessService) {
         this.pickupPointService = pickupPointService;
+        this.companyAccessService = companyAccessService;
     }
 
     @HandleBeforeCreate
@@ -53,15 +58,11 @@ public class PickupPointEventHandler {
         }
 
         if (!isAdmin()) {
-            String email = authenticatedEmail();
-            if (email == null) {
+            if (authenticatedEmail() == null) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Authentication is required to create a pickup point");
             }
-            if (!email.equals(persistedCompany.getOwner().getEmail())) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "A pickup point can only be created for a company owned by the authenticated user");
-            }
+            checkCanManageFleet(persistedCompany);
         }
 
         if (pickupPoint.getActive() == null) {
@@ -84,6 +85,7 @@ public class PickupPointEventHandler {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "The company of a pickup point cannot be changed");
             }
+            checkCanManageFleet(persistedCompany(persistedCompanyId));
 
             // Same rule as PickupPointService#deactivatePickupPoint (#132): no deactivation
             // while the pickup point has future bookings (409).
@@ -95,6 +97,20 @@ public class PickupPointEventHandler {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
                 }
             }
+        }
+    }
+
+    @HandleBeforeDelete
+    public void handlePickupPointPreDelete(PickupPoint pickupPoint) {
+        logger.info("Before deleting: {}", pickupPoint);
+        checkCanManageFleet(pickupPoint.getCompany());
+    }
+
+    /** All the staff can see the company's resources, but only some roles can manage them (#171). */
+    private void checkCanManageFleet(Company company) {
+        if (!isAdmin() && !companyAccessService.isAllowed(company, Permission.MANAGE_FLEET)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only the owner or a fleet manager of the company, or an ADMIN, can manage its pickup points");
         }
     }
 

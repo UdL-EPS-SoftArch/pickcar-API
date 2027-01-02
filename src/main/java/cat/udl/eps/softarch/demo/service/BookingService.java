@@ -253,7 +253,9 @@ public class BookingService {
         var company = booking.getVehicle().getCompany();
         boolean companyOwner = company != null && company.getOwner() != null
                 && cancelledBy.getId() != null && cancelledBy.getId().equals(company.getOwner().getId());
-        return companyOwner ? "the rental company" : "PickCar";
+        boolean companyStaff = company != null && cancelledBy.getCompany() != null
+                && company.getId().equals(cancelledBy.getCompany().getId());
+        return companyOwner || companyStaff ? "the rental company" : "PickCar";
     }
 
     /**

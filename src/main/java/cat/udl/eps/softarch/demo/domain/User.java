@@ -1,5 +1,6 @@
 package cat.udl.eps.softarch.demo.domain;
 
+import com.fasterxml.jackson.annotation.JsonIdentityReference;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -74,6 +75,18 @@ public class User extends UriEntity<Long> implements UserDetails {
 
 	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
 	private ZonedDateTime emailVerifiedAt;
+
+	/** Company the user works for, if they are COMPANY_STAFF. Set by CompanyStaffService only. */
+	@ManyToOne
+	@JsonIdentityReference(alwaysAsId = true)
+	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
+	@ToString.Exclude
+	@EqualsAndHashCode.Exclude // Company#owner refers back to User
+	private Company company;
+
+	@Enumerated(EnumType.STRING)
+	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
+	private CompanyRole companyRole;
 
 	@CreatedDate
 	@DateTimeFormat

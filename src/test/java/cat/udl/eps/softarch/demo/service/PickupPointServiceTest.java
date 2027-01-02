@@ -6,6 +6,7 @@ import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.BookingRepository;
 import cat.udl.eps.softarch.demo.repository.CompanyRepository;
 import cat.udl.eps.softarch.demo.repository.PickupPointRepository;
+import cat.udl.eps.softarch.demo.repository.UserRepository;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -43,7 +44,8 @@ class PickupPointServiceTest {
         Validator validator = Validation.byDefaultProvider().configure()
                 .messageInterpolator(new ParameterMessageInterpolator())
                 .buildValidatorFactory().getValidator();
-        service = new PickupPointService(pickupPointRepository, companyRepository, bookingRepository, validator);
+        service = new PickupPointService(pickupPointRepository, companyRepository, bookingRepository, validator,
+                new CompanyAccessService(mock(UserRepository.class)));
 
         User owner = new User();
         owner.setEmail("owner@sample.app");
