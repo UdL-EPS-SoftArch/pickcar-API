@@ -5,6 +5,7 @@ Feature: Company registration service
 
   Background:
     Given There is a registered user with email "owner@sample.app" and password "password"
+    And I am authenticated as a DRIVER with email "owner@sample.app"
 
   Scenario: Register a company with a valid CIF
     When I register a company with CIF "B25000001" for user "owner@sample.app"
@@ -36,7 +37,20 @@ Feature: Company registration service
     When I register a company with CIF "b25000003" for user "owner@sample.app"
     Then The company registration fails with "CIF already registered"
 
+  Scenario: A user cannot register a company for another user
+    Given I am authenticated as a DRIVER
+    When I register a company with CIF "B25000006" for user "owner@sample.app"
+    Then The company registration fails with "Access Denied"
+    And There is no company with CIF "B25000006"
+
+  Scenario: An admin registers a company for another user
+    Given I am authenticated as an ADMIN
+    When I register a company with CIF "B25000007" for user "owner@sample.app"
+    Then The company registration succeeds
+    And The company with CIF "B25000007" is owned by "owner@sample.app"
+
   Scenario: Reject an owner that does not exist
+    Given I am authenticated as an ADMIN
     When I register a company with CIF "B25000004" for a user that does not exist
     Then The company registration fails with "User not found"
     And There is no company with CIF "B25000004"

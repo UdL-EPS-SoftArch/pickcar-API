@@ -15,11 +15,15 @@ import java.util.Optional;
 
 /**
  * Service layer for DriverProfile business operations.
- * All methods are transactional and enforce business rules.
+ * All methods are transactional and enforce business rules. Profiles are managed by their
+ * owner or an ADMIN, and reviewed only by an ADMIN; anyone else gets an AccessDeniedException.
  */
 @Service
 @RequiredArgsConstructor
 public class DriverProfileService {
+
+    private static final String OWNER_OR_ADMIN = "hasRole('ADMIN') "
+            + "or @driverProfileRepository.existsByIdAndUserEmail(#profileId, authentication.name)";
 
     private final DriverProfileRepository driverProfileRepository;
     private final UserRepository userRepository;
@@ -29,6 +33,7 @@ public class DriverProfileService {
      * The profile starts with PENDING verification status.
      */
     @Transactional
+    @PreAuthorize("hasRole('ADMIN') or #profile.user?.email == authentication.name")
     public DriverProfile createProfile(DriverProfile profile) {
         // A driver profile must be associated with a user; the
         // @HandleBeforeCreate handler enforces this and sets PENDING status.
@@ -43,6 +48,7 @@ public class DriverProfileService {
      * Retrieves a driver profile by its ID.
      */
     @Transactional(readOnly = true)
+    @PreAuthorize(OWNER_OR_ADMIN)
     public DriverProfile getProfileById(Long profileId) {
         return driverProfileRepository.findOneById(profileId)
                 .orElseThrow(() -> new EntityNotFoundException("DriverProfile not found with id: " + profileId));
@@ -98,6 +104,7 @@ public class DriverProfileService {
      * Updates the licence documents for a driver profile.
      */
     @Transactional
+    @PreAuthorize(OWNER_OR_ADMIN)
     public DriverProfile updateLicenceDocs(Long profileId, String licenceFrontDoc, String licenceBackDoc) {
         DriverProfile profile = getProfileById(profileId);
         profile.setLicenceFrontDoc(licenceFrontDoc);
@@ -109,6 +116,7 @@ public class DriverProfileService {
      * Deletes a driver profile by ID.
      */
     @Transactional
+    @PreAuthorize(OWNER_OR_ADMIN)
     public void deleteProfile(Long profileId) {
         DriverProfile profile = getProfileById(profileId);
         driverProfileRepository.delete(profile);

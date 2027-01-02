@@ -11,6 +11,7 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -35,7 +36,7 @@ public class CompanyRegistrationService {
     private final Validator validator;
 
     /**
-     * Registers a new company owned by the given user.
+     * Registers a new company owned by the given user, who must be the caller unless it is an ADMIN.
      *
      * @return the persisted company, with status PENDING
      * @throws IllegalArgumentException         if the CIF has an invalid format
@@ -44,6 +45,7 @@ public class CompanyRegistrationService {
      * @throws ConstraintViolationException     if a required field is blank
      */
     @Transactional
+    @PreAuthorize("hasRole('ADMIN') or @userRepository.existsByIdAndEmail(#ownerId, authentication.name)")
     public Company registerCompany(String legalName, String cif, String address,
                                    String cifDocument, String insuranceDocument, Long ownerId) {
         User owner = (ownerId == null ? null : userRepository.findOneById(ownerId).orElse(null));
