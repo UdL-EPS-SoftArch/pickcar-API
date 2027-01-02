@@ -28,6 +28,7 @@ public interface VehicleRepository extends CrudRepository<Vehicle, Long>, Paging
 
     String OWNERSHIP_CLAUSE =
         "v.company.owner.email = ?#{authentication.name} " +
+        "OR EXISTS (SELECT s FROM User s WHERE s.company = v.company AND s.email = ?#{authentication.name}) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     @Override

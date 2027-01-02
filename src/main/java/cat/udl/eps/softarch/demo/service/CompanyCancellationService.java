@@ -1,7 +1,7 @@
 package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.domain.Booking;
-import cat.udl.eps.softarch.demo.domain.Company;
+import cat.udl.eps.softarch.demo.domain.CompanyRole.Permission;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.BookingRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
@@ -16,8 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 
 /**
- * Cancellation of a booking by the rental company: the owner of the company of the
- * booked vehicle (or an ADMIN) cancels a CONFIRMED booking, giving a reason, and the
+ * Cancellation of a booking by the rental company: the owner or an agent of the
+ * company of the booked vehicle (#171), or an ADMIN, cancels a CONFIRMED booking, giving a reason, and the
  * driver always gets a full refund, whatever the cancellation policy. The refund and the
  * deposit release are settled with PaymentService#settleCancellation, and the cancellation
  * is audited and emailed to the driver with BookingService#recordCancellation.
@@ -33,20 +33,23 @@ public class CompanyCancellationService {
     private final UserRepository userRepository;
     private final BookingService bookingService;
     private final PaymentService paymentService;
+    private final CompanyAccessService companyAccessService;
 
     public CompanyCancellationService(BookingRepository bookingRepository, UserRepository userRepository,
-                                      BookingService bookingService, PaymentService paymentService) {
+                                      BookingService bookingService, PaymentService paymentService,
+                                      CompanyAccessService companyAccessService) {
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
         this.bookingService = bookingService;
         this.paymentService = paymentService;
+        this.companyAccessService = companyAccessService;
     }
 
     /**
      * @param reason why the company cancels, required, at most 500 characters
      * @throws IllegalArgumentException if the reason is missing or too long
      * @throws IllegalStateException    if the booking is not CONFIRMED
-     * @throws AccessDeniedException    if the caller does not own the vehicle's company and is not ADMIN
+     * @throws AccessDeniedException    if the caller is not the owner or an agent of the vehicle's company, nor ADMIN
      * @throws EntityNotFoundException  if the booking does not exist
      */
     @Transactional
@@ -54,7 +57,8 @@ public class CompanyCancellationService {
     public Booking cancelByCompany(Long bookingId, String reason) {
         Booking booking = bookingRepository.findOneById(bookingId)
                 .orElseThrow(() -> new EntityNotFoundException("Booking not found with id: " + bookingId));
-        if (!isAdmin() && !ownsVehicleCompany(booking)) {
+        if (!isAdmin()
+                && !companyAccessService.isAllowed(booking.getVehicle().getCompany(), Permission.CANCEL_BOOKINGS)) {
             throw new AccessDeniedException("Only the company of the vehicle can cancel this booking");
         }
         if (reason == null || reason.isBlank()) {
@@ -71,12 +75,6 @@ public class CompanyCancellationService {
         paymentService.settleCancellation(saved);
         bookingService.recordCancellation(saved);
         return saved;
-    }
-
-    private static boolean ownsVehicleCompany(Booking booking) {
-        Company company = booking.getVehicle().getCompany();
-        return company != null && company.getOwner() != null
-                && company.getOwner().getEmail().equals(currentUsername());
     }
 
     private static String currentUsername() {

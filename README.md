@@ -31,7 +31,17 @@ Car rental platform that connects drivers with rental companies, built with Spri
 | Report incidents                         | Receive notifications                            |                                            |
 | Receive notifications and set preferences|                                                  |                                            |
  
-Company users have a company role (`OWNER`, `FLEET_MANAGER`, `AGENT`, `ACCOUNTANT`) that decides what they can do inside their company.
+Company users have a company role (`OWNER`, `FLEET_MANAGER`, `AGENT`, `ACCOUNTANT`) that decides what they can do inside their company:
+
+| Permission                                          | OWNER | FLEET_MANAGER | AGENT | ACCOUNTANT |
+|-----------------------------------------------------|:-----:|:-------------:|:-----:|:----------:|
+| Edit the company and manage its staff               |   x   |               |       |            |
+| Manage vehicles, photos, extras and pickup points   |   x   |       x       |       |            |
+| Cancel bookings                                     |   x   |               |   x   |            |
+| Report incidents                                    |   x   |       x       |   x   |            |
+| See the company, its fleet and its incidents        |   x   |       x       |   x   |     x      |
+
+`OWNER` is the owner of the company; the other roles are assigned by the owner or an admin with `CompanyStaffService`. The global roles are hierarchical: `ADMIN` > `COMPANY_STAFF` > `DRIVER`.
 
 ## Booking Lifecycle
  

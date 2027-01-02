@@ -2,7 +2,9 @@ package cat.udl.eps.softarch.demo.handler;
 
 import cat.udl.eps.softarch.demo.domain.Company;
 import cat.udl.eps.softarch.demo.domain.Company.Status;
+import cat.udl.eps.softarch.demo.domain.CompanyRole.Permission;
 import cat.udl.eps.softarch.demo.domain.User;
+import cat.udl.eps.softarch.demo.service.CompanyAccessService;
 import cat.udl.eps.softarch.demo.service.CompanyRegistrationService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
@@ -14,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.rest.core.RepositoryConstraintViolationException;
 import org.springframework.data.rest.core.annotation.HandleAfterCreate;
 import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
+import org.springframework.data.rest.core.annotation.HandleBeforeDelete;
 import org.springframework.data.rest.core.annotation.HandleBeforeSave;
 import org.springframework.data.rest.core.annotation.RepositoryEventHandler;
 import org.springframework.security.access.AccessDeniedException;
@@ -35,9 +38,12 @@ public class CompanyEventHandler {
     private EntityManager entityManager;
 
     private final CompanyRegistrationService companyRegistrationService;
+    private final CompanyAccessService companyAccessService;
 
-    public CompanyEventHandler(CompanyRegistrationService companyRegistrationService) {
+    public CompanyEventHandler(CompanyRegistrationService companyRegistrationService,
+                               CompanyAccessService companyAccessService) {
         this.companyRegistrationService = companyRegistrationService;
+        this.companyAccessService = companyAccessService;
     }
 
     @HandleBeforeCreate
@@ -83,6 +89,10 @@ public class CompanyEventHandler {
         boolean isAdmin = authenticated && authentication.getAuthorities().stream()
                 .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
 
+        if (authenticated && !isAdmin && !companyAccessService.isAllowed(company, Permission.MANAGE_COMPANY)) {
+            throw new AccessDeniedException("Only the company owner or an ADMIN can edit the company");
+        }
+
         if (company.getId() != null) {
             Long persistedOwnerId = persistedOwnerId(company.getId());
             if (persistedOwnerId != null
@@ -109,6 +119,17 @@ public class CompanyEventHandler {
         if (company.getStatus() == Status.REJECTED
                 && (company.getRejectionReason() == null || company.getRejectionReason().isBlank())) {
             throw new IllegalArgumentException("A rejected Company must provide a rejection reason");
+        }
+    }
+
+    @HandleBeforeDelete
+    public void handleCompanyPreDelete(Company company) {
+        logger.info("Before deleting company {}", company.getId());
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean isAdmin = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+        if (!isAdmin && !companyAccessService.isAllowed(company, Permission.MANAGE_COMPANY)) {
+            throw new AccessDeniedException("Only the company owner or an ADMIN can delete the company");
         }
     }
 

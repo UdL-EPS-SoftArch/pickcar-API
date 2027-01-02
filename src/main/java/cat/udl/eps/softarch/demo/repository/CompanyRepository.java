@@ -19,6 +19,7 @@ public interface CompanyRepository extends CrudRepository<Company, Long>, Paging
 
     String OWNERSHIP_CLAUSE =
         "e.owner.email = ?#{authentication.name} " +
+        "OR EXISTS (SELECT s FROM User s WHERE s.company = e AND s.email = ?#{authentication.name}) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     @Override

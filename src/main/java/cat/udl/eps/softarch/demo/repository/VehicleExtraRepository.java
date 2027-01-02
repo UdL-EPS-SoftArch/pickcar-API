@@ -16,14 +16,15 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Vehicle extras follow the ownership of their vehicle's company: visible and editable
- * only by the company owner or an ADMIN.
+ * Vehicle extras follow the ownership of their vehicle's company: visible to the
+ * company owner, its staff and ADMINs. The event handler checks who can edit them (#171).
  */
 @RepositoryRestResource
 public interface VehicleExtraRepository extends CrudRepository<VehicleExtra, Long>, PagingAndSortingRepository<VehicleExtra, Long> {
 
     String OWNERSHIP_CLAUSE =
         "e.vehicle.company.owner.email = ?#{authentication.name} " +
+        "OR EXISTS (SELECT s FROM User s WHERE s.company = e.vehicle.company AND s.email = ?#{authentication.name}) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     @Override

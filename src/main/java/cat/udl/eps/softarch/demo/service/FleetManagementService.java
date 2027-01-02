@@ -1,6 +1,7 @@
 package cat.udl.eps.softarch.demo.service;
 
 import cat.udl.eps.softarch.demo.domain.Company;
+import cat.udl.eps.softarch.demo.domain.CompanyRole.Permission;
 import cat.udl.eps.softarch.demo.domain.Document;
 import cat.udl.eps.softarch.demo.domain.PickupPoint;
 import cat.udl.eps.softarch.demo.domain.Vehicle;
@@ -34,7 +35,7 @@ import java.util.Set;
  * <p>
  * Validation rules (#133):
  * <ul>
- *   <li>Only the company owner or an ADMIN can manage its fleet.</li>
+ *   <li>Only the owner or a fleet manager of the company, or an ADMIN, can manage its fleet.</li>
  *   <li>Only APPROVED companies can add vehicles, and a vehicle can only be resumed
  *       (made ACTIVE again) while its company is APPROVED.</li>
  *   <li>Plates are unique regardless of case; they are stored trimmed and in upper case.</li>
@@ -60,6 +61,7 @@ public class FleetManagementService {
     private final DocumentRepository documentRepository;
     private final BookingRepository bookingRepository;
     private final Validator validator;
+    private final CompanyAccessService companyAccessService;
 
     /**
      * Adds a vehicle to the fleet of an APPROVED company. The vehicle starts PENDING
@@ -269,13 +271,12 @@ public class FleetManagementService {
     }
 
     private void requireFleetManager(Company company) {
-        String username = currentUsername();
-        if (username == null) {
+        if (currentUsername() == null) {
             throw new AccessDeniedException("Authentication is required to manage a fleet");
         }
-        boolean owner = company.getOwner() != null && username.equals(company.getOwner().getEmail());
-        if (!owner && !isAdmin()) {
-            throw new AccessDeniedException("Only the company owner or an ADMIN can manage its fleet");
+        if (!isAdmin() && !companyAccessService.isAllowed(company, Permission.MANAGE_FLEET)) {
+            throw new AccessDeniedException(
+                    "Only the owner or a fleet manager of the company, or an ADMIN, can manage its fleet");
         }
     }
 

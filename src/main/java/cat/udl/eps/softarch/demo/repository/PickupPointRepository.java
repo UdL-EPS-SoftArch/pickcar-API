@@ -20,6 +20,7 @@ public interface PickupPointRepository extends CrudRepository<PickupPoint, Long>
 
     String OWNERSHIP_CLAUSE =
         "p.company.owner.email = ?#{authentication.name} " +
+        "OR EXISTS (SELECT s FROM User s WHERE s.company = p.company AND s.email = ?#{authentication.name}) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     @Override

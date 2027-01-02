@@ -17,8 +17,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Incidents are visible to the driver of their booking, to the owner of the company of the
- * booked vehicle, and to ADMINs. POST/PUT/PATCH go through the IncidentEventHandler, which
+ * Incidents are visible to the driver of their booking, to the owner and the staff of
+ * the company of the booked vehicle, and to ADMINs. POST/PUT/PATCH go through the IncidentEventHandler, which
  * assigns the reporter and checks they are the driver or the company. Over REST only the
  * driver (or an ADMIN) can reference the booking, as companies cannot resolve booking URIs:
  * companies will report through the IncidentService (#144). DELETE is not exported:
@@ -30,6 +30,7 @@ public interface IncidentRepository extends CrudRepository<Incident, Long>, Pagi
     String OWNERSHIP_CLAUSE =
         "i.booking.driver.email = ?#{authentication.name} " +
         "OR i.booking.vehicle.company.owner.email = ?#{authentication.name} " +
+        "OR EXISTS (SELECT s FROM User s WHERE s.company = i.booking.vehicle.company AND s.email = ?#{authentication.name}) " +
         "OR ?#{hasRole('ADMIN')} = true";
 
     @Override

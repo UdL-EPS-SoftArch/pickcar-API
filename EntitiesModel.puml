@@ -9,12 +9,21 @@ class User extends UriEntity implements UserDetails {
   status : Status
   emailVerifiedAt : ZonedDateTime
   created : Instant
+  company : Company
+  companyRole : CompanyRole
 }
 
 enum Role {
   DRIVER
   COMPANY_STAFF
   ADMIN
+}
+
+enum CompanyRole {
+  OWNER
+  FLEET_MANAGER
+  AGENT
+  ACCOUNTANT
 }
 
 enum Status {

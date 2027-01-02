@@ -3,6 +3,7 @@ package cat.udl.eps.softarch.demo.service;
 import cat.udl.eps.softarch.demo.audit.Audited;
 import cat.udl.eps.softarch.demo.domain.Booking;
 import cat.udl.eps.softarch.demo.domain.Company;
+import cat.udl.eps.softarch.demo.domain.CompanyRole.Permission;
 import cat.udl.eps.softarch.demo.domain.Incident;
 import cat.udl.eps.softarch.demo.domain.User;
 import cat.udl.eps.softarch.demo.repository.BookingRepository;
@@ -62,13 +63,15 @@ public class IncidentService {
     private final IncidentResolutionEmailService emailService;
     private final IncidentReportEmailService reportEmailService;
     private final EventNotificationService eventNotificationService;
+    private final CompanyAccessService companyAccessService;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public IncidentService(IncidentRepository incidentRepository, BookingRepository bookingRepository,
                            UserRepository userRepository, PaymentService paymentService,
                            IncidentResolutionEmailService emailService,
                            IncidentReportEmailService reportEmailService,
-                           EventNotificationService eventNotificationService) {
+                           EventNotificationService eventNotificationService,
+                           CompanyAccessService companyAccessService) {
         this.incidentRepository = incidentRepository;
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
@@ -76,6 +79,7 @@ public class IncidentService {
         this.emailService = emailService;
         this.reportEmailService = reportEmailService;
         this.eventNotificationService = eventNotificationService;
+        this.companyAccessService = companyAccessService;
     }
 
     /**
@@ -103,7 +107,8 @@ public class IncidentService {
      *
      * @param photos             optional storage paths of photos of the incident
      * @param estimatedCostCents optional estimated cost of the damage, in cents, positive
-     * @throws AccessDeniedException    if the caller does not own the vehicle's company and is not ADMIN
+     * @throws AccessDeniedException    if the caller is not the owner, a fleet manager or an agent of the
+     *                                  vehicle's company, nor ADMIN
      * @throws IllegalArgumentException if the type, the description, a photo or the estimated cost is not valid
      * @throws IllegalStateException    if the booking is not ACTIVE or COMPLETED
      * @throws EntityNotFoundException  if the booking does not exist
@@ -225,13 +230,14 @@ public class IncidentService {
     }
 
     /**
-     * Only the owner of the company of the booked vehicle or an ADMIN can set the estimated
-     * cost of an incident of the booking (#145).
+     * Only the owner, a fleet manager or an agent of the company of the booked vehicle (#171),
+     * or an ADMIN, can set the estimated cost of an incident of the booking (#145).
      *
      * @throws AccessDeniedException if the caller is anyone else, the driver included
      */
     public void checkCanSetEstimatedCost(Booking booking) {
-        if (!isAdmin() && !ownsVehicleCompany(booking)) {
+        if (!isAdmin()
+                && !companyAccessService.isAllowed(booking.getVehicle().getCompany(), Permission.REPORT_INCIDENTS)) {
             throw new AccessDeniedException("Only the company of the vehicle or an ADMIN can set the estimated cost");
         }
     }
@@ -303,12 +309,6 @@ public class IncidentService {
 
     private static boolean isDriver(Booking booking) {
         return booking.getDriver() != null && booking.getDriver().getEmail().equals(currentUsername());
-    }
-
-    private static boolean ownsVehicleCompany(Booking booking) {
-        Company company = booking.getVehicle().getCompany();
-        return company != null && company.getOwner() != null
-                && company.getOwner().getEmail().equals(currentUsername());
     }
 
     private static String currentUsername() {
