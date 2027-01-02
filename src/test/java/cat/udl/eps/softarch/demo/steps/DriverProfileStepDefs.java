@@ -2,6 +2,7 @@ package cat.udl.eps.softarch.demo.steps;
 
 import cat.udl.eps.softarch.demo.domain.DriverProfile;
 import cat.udl.eps.softarch.demo.service.DriverProfileService;
+import cat.udl.eps.softarch.demo.repository.DriverProfileRepository;
 import cat.udl.eps.softarch.demo.repository.UserRepository;
 import cat.udl.eps.softarch.demo.domain.User;
 import io.cucumber.java.en.When;
@@ -25,6 +26,9 @@ public class DriverProfileStepDefs {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private DriverProfileRepository driverProfileRepository;
+
     private DriverProfile profile;
     private AccessDeniedException deniedException;
 
@@ -45,7 +49,7 @@ public class DriverProfileStepDefs {
         dp.setVerificationStatus(DriverProfile.VerificationStatus.PENDING);
         dp.setLicenceFrontDoc("front-doc-id");
         dp.setLicenceBackDoc("back-doc-id");
-        profile = driverProfileService.createProfile(dp);
+        profile = driverProfileRepository.save(dp);
         assertEquals(DriverProfile.VerificationStatus.PENDING, profile.getVerificationStatus());
     }
 

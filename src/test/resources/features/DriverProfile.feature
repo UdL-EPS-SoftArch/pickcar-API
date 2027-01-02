@@ -7,6 +7,7 @@ Feature: DriverProfile Management
     Given the application is running
 
   Scenario: Create a DriverProfile
+    Given I am authenticated as a DRIVER with email "user1@sample.app"
     When I create a DriverProfile with user "user1" and verificationStatus "PENDING"
     Then the DriverProfile is created with status PENDING
 

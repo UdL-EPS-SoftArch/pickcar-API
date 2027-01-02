@@ -7,6 +7,7 @@ import cat.udl.eps.softarch.demo.repository.DriverProfileRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -21,7 +22,7 @@ import java.util.UUID;
 /**
  * Handles the upload of driver licence documents (front and back) and their
  * re-upload after a driver profile has been rejected.
- * All methods are transactional.
+ * All uploads are transactional and restricted to the owner of the profile or an ADMIN.
  */
 @Service
 @RequiredArgsConstructor
@@ -32,6 +33,8 @@ public class DocumentUploadService {
         Set.of("image/jpeg", "image/png", "application/pdf");
 
     private static final String ENTITY_TYPE = "DriverProfile";
+    private static final String OWNER_OR_ADMIN = "hasRole('ADMIN') "
+        + "or @driverProfileRepository.existsByIdAndUserEmail(#driverId, authentication.name)";
 
     private final DocumentRepository documentRepository;
     private final DriverProfileRepository driverProfileRepository;
@@ -41,6 +44,7 @@ public class DocumentUploadService {
 
     /** Uploads the front side of the licence of the given driver profile. */
     @Transactional
+    @PreAuthorize(OWNER_OR_ADMIN)
     public Document uploadLicenceFront(Long driverId, MultipartFile file) {
         DriverProfile profile = getProfile(driverId);
         validateFile(file);
@@ -52,6 +56,7 @@ public class DocumentUploadService {
 
     /** Uploads the back side of the licence of the given driver profile. */
     @Transactional
+    @PreAuthorize(OWNER_OR_ADMIN)
     public Document uploadLicenceBack(Long driverId, MultipartFile file) {
         DriverProfile profile = getProfile(driverId);
         validateFile(file);
@@ -79,6 +84,7 @@ public class DocumentUploadService {
      * @throws IllegalStateException if the profile is not REJECTED
      */
     @Transactional
+    @PreAuthorize(OWNER_OR_ADMIN)
     public DriverProfile reuploadAfterRejection(Long driverId, MultipartFile front, MultipartFile back) {
         DriverProfile profile = getProfile(driverId);
         if (profile.getVerificationStatus() != DriverProfile.VerificationStatus.REJECTED) {

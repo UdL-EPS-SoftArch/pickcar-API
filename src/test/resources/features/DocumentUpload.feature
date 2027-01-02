@@ -5,6 +5,7 @@ Feature: Driver licence document upload
 
   Background:
     Given a driver profile exists for licence upload
+    And I am authenticated as a DRIVER with email "licence-driver@sample.app"
 
   Scenario: Upload driving licence
     When I upload the licence front "front.png" of type "image/png"

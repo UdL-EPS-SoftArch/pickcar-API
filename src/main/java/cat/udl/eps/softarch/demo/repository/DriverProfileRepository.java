@@ -41,4 +41,8 @@ public interface DriverProfileRepository extends CrudRepository<DriverProfile, L
 
     @RestResource(exported = false)
     List<DriverProfile> findAllByUser(User user);
+
+    /** Ownership check for the @PreAuthorize expressions of the services (#170). */
+    @RestResource(exported = false)
+    boolean existsByIdAndUserEmail(Long id, String email);
 }
